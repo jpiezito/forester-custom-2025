@@ -1,0 +1,52 @@
+name: Verify C3X TIZI hardware identity and frozen packaging gates
+
+on:
+  push:
+    branches: [forester-frozen-candidate]
+    paths:
+      - 'tools/frozen/check_tizi_target.py'
+      - 'tools/frozen/package_c3x_prebuilt.sh'
+      - 'tools/validate_frozen_runtime.py'
+      - 'tests/test_tizi_target.py'
+      - 'docs/forester-frozen-source.json'
+      - '.github/workflows/verify-tizi-target.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  identity-check:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          persist-credentials: false
+
+      - name: Check the original 2025 device model mapping
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p 'test_tizi_target.py' -v
+          python3 tools/validate_frozen_runtime.py .
+          bash -n tools/frozen/package_c3x_prebuilt.sh
+
+      - name: Confirm generic Linux ARM64 cannot masquerade as TIZI
+        run: |
+          set -euo pipefail
+          if python3 tools/frozen/check_tizi_target.py; then
+            echo "::error::Hosted Linux incorrectly passed native TIZI identity"
+            exit 1
+          fi
+          echo "PASS: generic Linux ARM64 rejected; actual C3X device-tree check required"
+
+      - name: Confirm TIZI packager refuses to package a hosted Linux build
+        run: |
+          set -euo pipefail
+          if bash tools/frozen/package_c3x_prebuilt.sh "$RUNNER_TEMP/invalid-tizi-package"; then
+            echo "::error::Hosted Linux incorrectly produced a device package"
+            exit 1
+          fi
+          test ! -e "$RUNNER_TEMP/invalid-tizi-package/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz"
+          echo "PASS: cannot publish a fake TIZI archive"
