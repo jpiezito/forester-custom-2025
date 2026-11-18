@@ -1,11 +1,6 @@
 name: Produce owned Forester frozen source candidate
 
 on:
-  push:
-    branches: [development]
-    paths:
-      - '.github/workflows/create-frozen-candidate.yml'
-      - 'tools/apply_to_standalone_2025.py'
   workflow_dispatch:
 
 permissions:
