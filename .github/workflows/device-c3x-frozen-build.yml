@@ -7,9 +7,11 @@ permissions:
   contents: read
 
 jobs:
-  tici-device-build:
+  tizi-device-build:
     name: Compile, validate, and package on AGNOS 13.1 TIZI
     runs-on: [self-hosted, tizi]
+    outputs:
+      frozen_sha: ${{ steps.frozen_revision.outputs.sha }}
     timeout-minutes: 180
     steps:
       - name: Checkout complete self-owned frozen candidate
@@ -19,6 +21,12 @@ jobs:
           path: forester
           lfs: true
           persist-credentials: false
+
+      - name: Record exactly which frozen commit is being compiled
+        id: frozen_revision
+        run: |
+          set -euo pipefail
+          echo "sha=$(git -C "$GITHUB_WORKSPACE/forester" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout pinned Subaru safety test harness
         uses: actions/checkout@v4
@@ -59,7 +67,7 @@ jobs:
           scons -Q -j2 opendbc/safety/tests/libsafety/libsafety.so
           PYTHONPATH="$PWD" python "$GITHUB_WORKSPACE/checks/tools/check_sng_panda_gate.py"
 
-      - name: Package only native TICI prebuilt snapshot
+      - name: Package only native TIZI prebuilt snapshot
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/forester"
@@ -73,5 +81,64 @@ jobs:
           path: |
             ${{ runner.temp }}/forester-c3x-output/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz
             ${{ runner.temp }}/forester-c3x-output/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz.sha256
-          retention-days: 7
+          retention-days: 30
           compression-level: 0
+
+  stage-private-draft-release:
+    name: Archive verified TIZI build as immutable PRIVATE DRAFT (not approved for installation)
+    needs: [tizi-device-build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch exact device-built archive from the native TIZI job
+        uses: actions/download-artifact@v4
+        with:
+          name: forester-2025-frozen-TIZI-C3X-DEVICE-BUILT-TEST-CANDIDATE
+          path: dist
+
+      - name: Verify SHA256 and archive contents
+        env:
+          FROZEN_SHA: ${{ needs.tizi-device-build.outputs.frozen_sha }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check forester-2025-frozen-tizi-c3x-test-candidate.tar.gz.sha256
+          test -s forester-2025-frozen-tizi-c3x-test-candidate.tar.gz
+          tar -tzf forester-2025-frozen-tizi-c3x-test-candidate.tar.gz | grep -Fx './prebuilt'
+          tar -tzf forester-2025-frozen-tizi-c3x-test-candidate.tar.gz | grep -Fx './forester-frozen.lock'
+          test -n "$FROZEN_SHA"
+
+      - name: Save one immutable private DRAFT release, not an install recommendation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROZEN_SHA: ${{ needs.tizi-device-build.outputs.frozen_sha }}
+        run: |
+          set -euo pipefail
+          TAG="forester-tizi-2025-${FROZEN_SHA:0:12}-device-test"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::A release already exists for this exact frozen source. Do not overwrite or silently update it."
+            exit 1
+          fi
+          cat > "$RUNNER_TEMP/forester-tizi-notes.md" <<EOF
+          Private Forester 2025 frozen TIZI / Comma 3X native build snapshot.
+
+          Exact source commit: $FROZEN_SHA
+          Historical runtime requirement: AGNOS 13.1
+          Build platform: self-hosted hardware reporting comma tizi
+          Source: complete owned Sunnypilot 2025 / pinned Subaru integration
+          Application auto-updates: disabled
+
+          STATUS: DEVICE-BUILT DRAFT TEST CANDIDATE.
+          NOT validated by installation or vehicle testing.
+          NOT approved for driving or offered as a ready-to-install release.
+          Keep private until device-install method and safety checks are reviewed.
+          EOF
+          gh release create "$TAG" \
+            dist/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz \
+            dist/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$FROZEN_SHA" --draft \
+            --title "TIZI frozen Forester 2025 - unverified native test candidate" \
+            --notes-file "$RUNNER_TEMP/forester-tizi-notes.md"
+          echo "Created private DRAFT $TAG; manual test-install authorization still pending."
