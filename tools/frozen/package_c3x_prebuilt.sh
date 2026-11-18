@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Package only a successfully compiled Comma 3X/TICI build.
+# Package only a successfully compiled Comma 3X/TIZI build.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -43,12 +43,20 @@ while IFS= read -r model; do
   fi
 done < <(find selfdrive/modeld sunnypilot/modeld sunnypilot/modeld_v2 -type f -name '*.onnx' 2>/dev/null)
 
+# Stage outside the owned source checkout. The staging tool filters file
+# names BEFORE copying, so explicit --files-from paths cannot bypass exclusion
+# of private Panda signing certificates or intermediate build artifacts.
+OUT="$(realpath -m "$OUT")"
+if [[ "$OUT" == "$ROOT" || "$OUT" == "$ROOT/"* ]]; then
+  echo "REFUSE: package output must be outside the source checkout" >&2
+  exit 1
+fi
 mkdir -p "$OUT"
 STAGE="$OUT/stage"
 rm -rf "$STAGE"
-mkdir -p "$STAGE"
-python3 release/release_files.py | sort -u | rsync -rRl --files-from=- . "$STAGE/"
+python3 tools/frozen/stage_tizi_runtime.py --source "$ROOT" --stage "$STAGE"
 touch "$STAGE/prebuilt"
+python3 tools/frozen/audit_tizi_package.py "$STAGE"
 
 cat > "$STAGE/FORESTER-FROZEN-BUILD.txt" <<EOF
 Forester 2025 frozen Comma 3X (TIZI) candidate
