@@ -1,0 +1,31 @@
+# Frozen 2025 Comma 3X (TIZI): native build and installation gate
+
+Status: **not installable**. This is a preparation checklist, not a device flashing procedure.
+
+## What has already passed
+- Hosted Linux ARM64 SCons compilation and hosted TIZI packaging/identity smoke tests.
+- Owned frozen source and pinned dependency archives are private.
+- Hosted ARM64 output must never be labeled as native TIZI.
+
+## Native runner prerequisites
+The `.github/workflows/device-c3x-frozen-build.yml` workflow on **main** requires a **self-hosted runner with the label `tizi`**, on real Comma 3X hardware. It runs `tools/frozen/check_tizi_target.py`, which fails unless all of these are true:
+- CPU architecture is `aarch64`.
+- Both `/TICI` and `/AGNOS` are present.
+- `/sys/firmware/devicetree/base/model` identifies `comma tizi`.
+- `/VERSION` is exactly `13.1`.
+
+The existing November 2026 Sunnypilot staging installation has **not** been verified to meet this AGNOS requirement. A stock reset or flash from flash.comma.ai does not prove that AGNOS 13.1 will be installed.
+
+Do not register the daily-use Forester device as a runner, change AGNOS, install a custom fork, or flash Panda firmware without separate explicit authorization. A GitHub runner executes repository workflow commands with the runner machine's permissions.
+
+## Work to finish before device access
+1. Identify and checksum-verify a historical AGNOS 13.1 TIZI image and its original build dependencies; keep the archive private.
+2. Validate the native toolchain and device resource requirements without assuming a generic hosted ARM64 VM is equivalent to TIZI.
+3. Verify the workflow actually builds **Panda H7 firmware**, not only the Panda `libsafety.so` test library. The current workflow compiles `libsafety.so` but does not independently assert the H7 firmware output.
+4. Confirm the historical Subaru Stop-and-Go safety tests execute against the frozen source and that EPS handback and driver-monitoring/Qt assets survive staging.
+5. Design and verify a private authenticated transfer method and rollback procedure; a public Sunnypilot install URL is not a private repository installation method.
+6. Run the workflow on an authorized native TIZI/AGNOS 13.1 runner; check all artifacts and SHA256; keep any release private and draft.
+7. Only after explicit approval, conduct a parked-device installation and safety validation before considering vehicle testing.
+
+## Current release boundary
+A successful hosted ARM64 job, packaging smoke test, or private draft release is **not** an approved Comma 3X installer. Keep the separate Comma 4 MICI port out of the TIZI release.
