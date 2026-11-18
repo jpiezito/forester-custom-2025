@@ -76,7 +76,9 @@ def main():
             "driver_monitoring": "2025 retained",
             "panda_safety": "2025 retained",
             "automatic_application_updater": False,
-            "installable_prebuilt": False
+            "installable_prebuilt": False,
+            "agnos_required": "13.1",
+            "device_agnos_verified": False
         }, indent=2) + "\n")
     print("Candidate source only; not an installable device build.")
 
