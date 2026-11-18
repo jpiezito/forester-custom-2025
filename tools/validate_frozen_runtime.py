@@ -21,6 +21,10 @@ def check(root: Path):
         errors.append("Frozen AGNOS requirement must match source-pinned 13.1")
     if m.get("device_agnos_verified") is not False:
         errors.append("Do not declare device compatibility before hardware validation")
+    if m.get("device_target") != "tizi":
+        errors.append("Frozen release must target Comma 3X TIZI, not TICI")
+    if m.get("device_model_verified") is not False:
+        errors.append("TIZI device model is not yet independently validated on the user's device")
     config = (root / "system/manager/process_config.py").read_text()
     for item in (
         'PythonProcess("updated", "system.updated.updated", only_offroad, enabled=False)',
