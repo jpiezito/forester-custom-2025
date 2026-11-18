@@ -28,6 +28,6 @@
     "opendbc/safety/modes/subaru.h": "dae67ed0fbf4eaeae3e85a535b845f306d0351e5",
     "opendbc/safety/modes/subaru_common.h": "c9e40f4cbe1c8e31a76baf8121964c5ab73d1a4b",
     "opendbc/safety/modes/subaru_preglobal.h": "2fafd018232921bdb9c4b13bed062627dbfb7223",
-    "opendbc/safety/tests/test_subaru.py": "2952c121c0d15be8c80b2d78dd5402834ee7b966"
+    "opendbc/safety/tests/test_subaru.py": "2952c121c0d15a8c80b2d78dd5402834ee7b966"
   }
 }
