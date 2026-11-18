@@ -56,6 +56,15 @@ jobs:
           python "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/dbc/generator/generator.py"
           python tools/verify_sng_dbc.py "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/dbc/subaru_global_2017_generated.dbc"
 
+      - name: Compile 2025 Panda safety with donor Subaru headers, then test SnG gate
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check 'cffi>=1.15' 'scons>=4.7,<5'
+          cd "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo"
+          scons -Q -j2 opendbc/safety/tests/libsafety/libsafety.so
+          cd "$GITHUB_WORKSPACE"
+          PYTHONPATH="$RUNNER_TEMP/sunnypilot-2025/opendbc_repo" python tools/check_sng_panda_gate.py
+
       - name: Generate reviewable patches
         run: |
           set -euo pipefail
