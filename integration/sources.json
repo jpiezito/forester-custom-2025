@@ -1,5 +1,5 @@
 {
-  "status": "source-snapshot-only-not-build-ready",
+  "status": "legacy-source-integration-in-progress",
   "legacy_base": {
     "repository": "sunnypilot/sunnypilot",
     "ref": "v2025.002.000",
@@ -14,7 +14,7 @@
     "opendbc_repository": "mpurnell1/opendbc",
     "opendbc_branch": "subaru",
     "opendbc_snapshot_commit": "c08d4d86d81048447ce0e2dbe1f50745adce096e",
-    "note": "Donor branch tip verified; whether this equals exact subaru-quiet gitlink is unverified."
+    "note": "Donor files are retained as immutable reference snapshots. Modern safety headers/tests are not applied to legacy 2025. Exact donor parent gitlink unverified."
   },
   "snapshot_files": {
     "opendbc/car/subaru/carcontroller.py": "fbc55f082e99700b180bd2b23bcac3d120197229",
@@ -35,5 +35,11 @@
     "opendbc/dbc/generator/subaru/subaru_outback_2015.dbc": "8134dd42098ce16933f8c8e05f079bfca0fe581b",
     "opendbc/sunnypilot/car/subaru/stop_and_go.py": "299bff05f17b2f5709a796a7edf47f14affa2653",
     "opendbc/sunnypilot/car/subaru/values_ext.py": "602e5fa83425eb481f0a1f7bb6125859e464ae4c"
+  },
+  "legacy_preserved_safety": {
+    "opendbc/safety/modes/subaru.h": "1bbeaabaf6cc76266ac2a0c039a6189cbcf17864",
+    "opendbc/safety/modes/subaru_common.h": "1bab15508f83d75709c198e7b259ff260e9ca3cc",
+    "opendbc/safety/modes/subaru_preglobal.h": "34edaa6613f83771bcca1697f3ad4415297a6233",
+    "opendbc/safety/tests/test_subaru.py": "9eae7c86b3b15be8c80b2d78dd5402834ee7b966"
   }
 }
