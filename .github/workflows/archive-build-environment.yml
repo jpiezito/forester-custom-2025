@@ -1,6 +1,9 @@
 name: Preserve 2025 Linux build environment in my private registry
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/archive-build-environment.yml']
   workflow_dispatch:
 
 permissions:
@@ -24,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: standalone-2025
+          ref: forester-frozen-candidate
 
       - name: Login to my GitHub package registry
         uses: docker/login-action@v3
@@ -35,13 +38,14 @@ jobs:
 
       - name: Build original 2025 Ubuntu toolchain and store image privately
         env:
-          IMAGE: ghcr.io/jpiezito/forester-2025-ubuntu-build:${{ matrix.suffix }}
+          IMAGE: ghcr.io/jpiezito/forester-2025-ubuntu-deps:${{ matrix.suffix }}
         run: |
           set -euo pipefail
-          docker build --file Dockerfile.openpilot_base \
+          docker build --file tools/frozen/Containerfile \
             --tag "$IMAGE" .
           docker push "$IMAGE"
           docker image inspect "$IMAGE" \
             --format 'LOCAL_IMAGE_ID={{.Id}}'
-          echo "The Docker image stores Ubuntu build dependencies and tools in our GitHub registry."
+          docker image inspect "$IMAGE" --format 'PUSHED_DIGESTS={{json .RepoDigests}}'
+          echo "The archived image stores Ubuntu native toolchain packages in our private GHCR registry."
           echo "The Comma 3X AGNOS runtime is not included or replaced by this build image."
