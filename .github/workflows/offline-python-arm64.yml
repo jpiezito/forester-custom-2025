@@ -1,0 +1,61 @@
+name: Validate completely offline Python runtime from private wheels
+
+on:
+  push:
+    branches: [forester-frozen-candidate]
+    paths: ['.github/workflows/offline-python-arm64.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-runtime:
+    name: Python 3.11 ARM64, no package index
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Checkout private frozen source
+        uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - name: Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Download my own pinned ARM64 Python wheelhouse
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/private-wheels" "$RUNNER_TEMP/archives"
+          gh release download deps-2025-linux-aarch64 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'python-wheels-2025-linux-aarch64.tar.gz' \
+            --pattern 'python-wheels-2025-linux-aarch64.sha256' \
+            --dir "$RUNNER_TEMP/archives"
+          cd "$RUNNER_TEMP/archives"
+          sha256sum --check python-wheels-2025-linux-aarch64.sha256
+          tar -xzf python-wheels-2025-linux-aarch64.tar.gz \
+            -C "$RUNNER_TEMP/private-wheels"
+          test -s "$RUNNER_TEMP/private-wheels/uv.lock"
+          test -s "$RUNNER_TEMP/private-wheels/requirements-2025.txt"
+          test -s "$RUNNER_TEMP/private-wheels/manifest.json"
+
+      - name: Install every runtime dependency from my own wheel archive ONLY
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/frozen-runtime"
+          "$RUNNER_TEMP/frozen-runtime/bin/python" -m pip install \
+            --no-index --find-links "$RUNNER_TEMP/private-wheels/wheels" \
+            -r "$RUNNER_TEMP/private-wheels/requirements-2025.txt"
+          "$RUNNER_TEMP/frozen-runtime/bin/python" -c \
+            "import numpy, cffi, capnp, casadi, SCons; print('PASS: core 2025 Python packages imported offline')"
+
+      - name: Verify frozen runtime source policy
+        run: |
+          python tools/validate_frozen_runtime.py .
+          echo "PASS: private ARM64 wheelhouse + self-owned frozen source"
+          echo "NOT a validated Comma 3X device installation."
