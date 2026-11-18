@@ -25,7 +25,7 @@ jobs:
       - name: Checkout self-contained 2025 sources
         uses: actions/checkout@v4
         with:
-          ref: standalone-2025
+          ref: forester-frozen-candidate
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -39,6 +39,11 @@ jobs:
         uses: astral-sh/setup-uv@v6
         with:
           version: '0.9.9'
+
+      - name: Verify corrected frozen 2025 core lock metadata
+        run: |
+          set -euo pipefail
+          python tools/repair_legacy_lock.py
 
       - name: Export frozen historical Python dependencies
         run: |
