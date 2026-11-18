@@ -1,0 +1,33 @@
+{
+  "status": "source-snapshot-only-not-build-ready",
+  "legacy_base": {
+    "repository": "sunnypilot/sunnypilot",
+    "ref": "v2025.002.000",
+    "commit": "4962753e47d58f6c86fc284710b6a444ae45788f",
+    "opendbc_repository": "sunnypilot/opendbc",
+    "opendbc_commit": "c7126f8ba620eb06fe345013081e97503331bbe1"
+  },
+  "donor": {
+    "sunnypilot_repository": "mpurnell1/sunnypilot",
+    "sunnypilot_branch": "subaru-quiet",
+    "sunnypilot_commit": "957f5ec85520e874cf318a55a6e88181caa35beb",
+    "opendbc_repository": "mpurnell1/opendbc",
+    "opendbc_branch": "subaru",
+    "opendbc_snapshot_commit": "c08d4d86d81048447ce0e2dbe1f50745adce096e",
+    "note": "Donor branch tip verified; whether this equals exact subaru-quiet gitlink is unverified."
+  },
+  "snapshot_files": {
+    "opendbc/car/subaru/carcontroller.py": "fbc55f082e99700b180bd2b23bcac3d120197229",
+    "opendbc/car/subaru/carstate.py": "8ec3d4cb3a9d89bc318fe4f9843cb9e81ae28a63",
+    "opendbc/car/subaru/interface.py": "03a7efd5349de7d5272386e103294addcb20f3f6",
+    "opendbc/car/subaru/values.py": "305008cf1f1c9ee901aa1794e28f12c99fd96fc6",
+    "opendbc/car/subaru/fingerprints.py": "cbce95eed888373061cab664a02da02868a2f19b",
+    "opendbc/car/subaru/subarucan.py": "8f824a5849422242acae707b024aad0b92759db1",
+    "opendbc/car/subaru/tests/test_subaru.py": "932ede4a4e5f0d1d354a1c6ad4b60e8b3650a5a6",
+    "opendbc/sunnypilot/car/subaru/subarucan_ext.py": "1bd0ae7b63a573dd80f302abc6d2b6b3c86786c2",
+    "opendbc/safety/modes/subaru.h": "dae67ed0fbf4eaeae3e85a535b845f306d0351e5",
+    "opendbc/safety/modes/subaru_common.h": "c9e40f4cbe1c8e31a76baf8121964c5ab73d1a4b",
+    "opendbc/safety/modes/subaru_preglobal.h": "2fafd018232921bdb9c4b13bed062627dbfb7223",
+    "opendbc/safety/tests/test_subaru.py": "2952c121c0d15be8c80b2d78dd5402834ee7b966"
+  }
+}
