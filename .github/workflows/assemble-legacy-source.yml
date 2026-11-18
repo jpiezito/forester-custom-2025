@@ -49,6 +49,13 @@ jobs:
           git -C "$RUNNER_TEMP/sunnypilot-2025" diff --check
           git -C "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo" diff --check
 
+      - name: Generate legacy DBCs and verify Subaru SnG signals
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$RUNNER_TEMP/sunnypilot-2025/opendbc_repo:$RUNNER_TEMP/sunnypilot-2025"
+          python "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/dbc/generator/generator.py"
+          python tools/verify_sng_dbc.py "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/dbc/subaru_global_2017_generated.dbc"
+
       - name: Generate reviewable patches
         run: |
           set -euo pipefail
