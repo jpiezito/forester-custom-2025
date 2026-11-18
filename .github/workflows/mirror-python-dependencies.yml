@@ -44,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p offline/wheels
-          uv export --frozen --no-dev --all-extras --no-emit-project \
+          uv export --frozen --no-dev --no-emit-project \
             --no-hashes --format requirements-txt \
             --output-file offline/requirements-2025.txt
           cp uv.lock offline/uv.lock
