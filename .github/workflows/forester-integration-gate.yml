@@ -56,6 +56,7 @@ jobs:
       - name: Regenerate donor-compatible 2025 CAN databases
         run: |
           set -euo pipefail
+          export PYTHONPATH="$RUNNER_TEMP/sunnypilot-2025/opendbc_repo${PYTHONPATH:+:$PYTHONPATH}"
           python "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/dbc/generator/generator.py"
           python tools/verify_sng_dbc.py "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/dbc/subaru_global_2017_generated.dbc"
 
