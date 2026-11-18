@@ -1,0 +1,100 @@
+name: Compile frozen Forester source on hosted Linux ARM64
+
+on:
+  push:
+    branches: [forester-frozen-candidate]
+    paths:
+      - '.github/workflows/compile-frozen-linux-arm64.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  arm64-compile:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - name: Checkout complete independent frozen Forester source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Validate source manifest, model assets, and no submodules
+        run: |
+          set -euo pipefail
+          test ! -e .gitmodules
+          test ! -e .lfsconfig
+          test -f docs/forester-frozen-source.json
+          test -f uv.lock
+          test -d panda
+          test -d opendbc_repo
+          test -d sunnypilot/neural_network_data
+          if git ls-files -s | awk '$1 == "160000" { found=1 } END { exit found ? 0 : 1 }'; then
+            echo "::error::Git submodule gitlink found; build not self-contained"
+            exit 1
+          fi
+          echo "Verified frozen source / no submodule links"
+          git lfs ls-files | wc -l
+          if grep -RIl --include='*.onnx' 'version https://git-lfs.github.com/spec/v1' selfdrive/modeld/models sunnypilot/modeld 2>/dev/null; then
+            echo "::error::Required neural network model is still an LFS pointer"
+            exit 1
+          fi
+          uname -a
+
+      - name: Configure Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Prepare system compiler/Qt/OpenCL requirements
+        run: |
+          set -euo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive bash tools/install_ubuntu_dependencies.sh
+
+      - name: Install pinned Python environment manager
+        uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.9.9'
+
+      - name: Install exact historical Python lockfile
+        run: |
+          set -euo pipefail
+          uv sync --frozen --all-extras
+          . .venv/bin/activate
+          python --version
+          scons --version
+          python -c "import numpy, capnp, cffi; print('Core Python runtime imports OK')"
+
+      - name: Compile full minimal Sunnypilot source on hosted ARM64
+        run: |
+          set -euo pipefail
+          . .venv/bin/activate
+          export PYTHONPATH="$GITHUB_WORKSPACE"
+          scons -j2 --minimal
+
+      - name: Record hosted Linux build result (NOT a device install)
+        run: |
+          set -euo pipefail
+          mkdir -p _hosted_arm64_report
+          {
+            echo "Forester 2025 hosted Linux ARM64 source build"
+            echo "Source commit: $GITHUB_SHA"
+            echo "Runner: $(uname -a)"
+            echo "Device-validated: NO"
+            echo "Comma 3X prebuilt: NO"
+            echo "AGNOS/TICI hardware build: NO"
+            echo "No automatic application updates: YES (frozen source)"
+          } > _hosted_arm64_report/BUILD-RESULT.txt
+          sha256sum uv.lock > _hosted_arm64_report/UV-LOCK-SHA256
+          cp docs/forester-frozen-source.json _hosted_arm64_report/
+
+      - name: Save ARM64 build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forester-linux-arm64-diagnostics-NOT-COMMA3X-INSTALLER
+          path: _hosted_arm64_report/
+          if-no-files-found: warn
+          retention-days: 30
