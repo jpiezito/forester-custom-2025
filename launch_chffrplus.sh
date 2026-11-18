@@ -16,14 +16,13 @@ function agnos_init {
   sudo chgrp gpu /dev/adsprpc-smd /dev/ion /dev/kgsl-3d0
   sudo chmod 660 /dev/adsprpc-smd /dev/ion /dev/kgsl-3d0
 
-  # Check if AGNOS update is required
-  if [ $(< /VERSION) != "$AGNOS_VERSION" ]; then
-    AGNOS_PY="$DIR/system/hardware/tici/agnos.py"
-    MANIFEST="$DIR/system/hardware/tici/agnos.json"
-    if $AGNOS_PY --verify $MANIFEST; then
-      sudo reboot
-    fi
-    $DIR/system/hardware/tici/updater $AGNOS_PY $MANIFEST
+  # FORESTER_FROZEN: Never flash AGNOS automatically. An incompatible OS
+  # cannot safely run this build; stop and require a separately tested manual
+  # recovery / compatibility decision rather than silently downgrading.
+  if [ "$(< /VERSION)" != "$AGNOS_VERSION" ]; then
+    echo "FORESTER FROZEN: AGNOS mismatch. Expected $AGNOS_VERSION, found $(< /VERSION)." >&2
+    echo "Automatic OS flashing is disabled; verify compatibility before installing." >&2
+    exit 1
   fi
 }
 
@@ -40,7 +39,8 @@ function launch {
   # 2. The FINALIZED consistent file has to exist, indicating there's an update
   #    that completed successfully and synced to disk.
 
-  if [ -f "${DIR}/.overlay_init" ]; then
+  # FORESTER_FROZEN: ignore any previously staged automatic application update.
+  if [ -f "${DIR}/.overlay_init" ] && [ ! -f "${DIR}/forester-frozen.lock" ]; then
     find ${DIR}/.git -newer ${DIR}/.overlay_init | grep -q '.' 2> /dev/null
     if [ $? -eq 0 ]; then
       echo "${DIR} has been modified, skipping overlay update installation"
