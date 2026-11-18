@@ -1,0 +1,40 @@
+name: MICI future port compatibility gate (not a prebuilt)
+
+on:
+  push:
+    branches: [forester-mici-port]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mici-port-structure:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    steps:
+      - name: Checkout independent MICI port branch
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: false
+
+      - name: Verify MICI and TIZI device identities are never conflated
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p 'test_mici_port.py' -v
+          python3 tools/frozen/check_mici_port.py --source .
+          python3 -m py_compile tools/frozen/platform_targets.py tools/frozen/check_mici_port.py
+
+      - name: Confirm no MICI release can be generated from 2025 TIZI runtime
+        run: |
+          set -euo pipefail
+          if python3 tools/frozen/check_mici_port.py --source . --require-installable; then
+            echo "::error::MICI gate incorrectly marked unported 2025 TIZI runtime installable"
+            exit 1
+          fi
+          if python3 tools/frozen/check_mici_port.py --source . --probe-native-mici; then
+            echo "::error::Hosted Linux must not be recognized as a real MICI device"
+            exit 1
+          fi
+          echo "PASS: MICI target prepared, native hardware compatibility unverified, release blocked"
