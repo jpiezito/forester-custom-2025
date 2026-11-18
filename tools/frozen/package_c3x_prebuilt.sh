@@ -70,6 +70,11 @@ EOF
 
 ARCHIVE="$OUT/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz"
 tar -C "$STAGE" -czf "$ARCHIVE" .
-sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+# Write a relative checksum so the two downloaded files remain verifiable
+# from any folder; never embed this build runner's temporary absolute path.
+(
+  cd "$OUT"
+  sha256sum "$(basename "$ARCHIVE")" > "$(basename "$ARCHIVE").sha256"
+)
 echo "Produced Comma 3X TIZI device-built archive: $ARCHIVE"
 echo "Installation, CAN replay, Panda safety, and vehicle tests are still required."
