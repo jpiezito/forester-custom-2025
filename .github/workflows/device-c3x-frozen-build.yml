@@ -1,4 +1,4 @@
-name: Build frozen Forester test prebuilt on real Comma 3X
+name: Build frozen Forester Comma 3X TIZI test prebuilt
 
 on:
   workflow_dispatch:
@@ -8,8 +8,8 @@ permissions:
 
 jobs:
   tici-device-build:
-    name: Compile, validate, and package on AGNOS 13.1 TICI
-    runs-on: [self-hosted, tici]
+    name: Compile, validate, and package on AGNOS 13.1 TIZI
+    runs-on: [self-hosted, tizi]
     timeout-minutes: 180
     steps:
       - name: Checkout complete self-owned frozen candidate
@@ -30,12 +30,11 @@ jobs:
       - name: Fail closed on incorrect hardware or AGNOS
         run: |
           set -euo pipefail
-          test -f /TICI
-          test -f /AGNOS
-          test "$(uname -m)" = "aarch64"
-          test "$(< /VERSION)" = "13.1"
           cd "$GITHUB_WORKSPACE/forester"
+          # /TICI is shared by Comma 3 and 3X. The device-tree model proves TIZI.
+          python3 tools/frozen/check_tizi_target.py
           python3 tools/validate_frozen_runtime.py .
+          python3 -m unittest discover -s tests -p 'test_tizi_target.py' -v
           test ! -e .gitmodules
           test ! -e .lfsconfig
 
@@ -65,14 +64,14 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/forester"
           bash tools/frozen/package_c3x_prebuilt.sh "$RUNNER_TEMP/forester-c3x-output"
-          test -s "$RUNNER_TEMP/forester-c3x-output/forester-2025-frozen-c3x-test-candidate.tar.gz"
+          test -s "$RUNNER_TEMP/forester-c3x-output/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz"
 
       - name: Upload private device-built test archive (not road validated)
         uses: actions/upload-artifact@v4
         with:
-          name: forester-2025-frozen-C3X-DEVICE-BUILT-TEST-CANDIDATE
+          name: forester-2025-frozen-TIZI-C3X-DEVICE-BUILT-TEST-CANDIDATE
           path: |
-            ${{ runner.temp }}/forester-c3x-output/forester-2025-frozen-c3x-test-candidate.tar.gz
-            ${{ runner.temp }}/forester-c3x-output/forester-2025-frozen-c3x-test-candidate.tar.gz.sha256
+            ${{ runner.temp }}/forester-c3x-output/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz
+            ${{ runner.temp }}/forester-c3x-output/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz.sha256
           retention-days: 7
           compression-level: 0
