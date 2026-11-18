@@ -33,8 +33,19 @@ def checked_clean(directory: Path) -> None:
 
 
 def plan(target: Path, manifest: dict) -> list[tuple[Path, Path]]:
-    # The donor is the complete snapshot of selected Subaru changes. Other 2025
-    # OpenDBC source and the 2025 driver monitoring are deliberately preserved.
+    # Preserve the historical Panda safety framework. mpurnell1's safety
+    # headers are from a newer API (declarations.h vs safety_declarations.h),
+    # and wholesale replacement removes unrelated 2025 safety code. The
+    # historical Subaru SnG TX allowlist already exists in the pinned version.
+    preserved_safety = manifest["legacy_preserved_safety"]
+    for relative, baseline_sha in preserved_safety.items():
+        legacy_path = target / "opendbc_repo" / relative
+        if not legacy_path.is_file() or git_blob_sha(legacy_path.read_bytes()) != baseline_sha:
+            raise ValueError(f"Legacy Panda safety baseline changed: {relative}")
+
+    # The donor remains authoritative for Subaru vehicle, CAN, DBC, and SnG
+    # logic. We retain *all* donor snapshots for auditability, even the safety
+    # files that cannot be directly transplanted into the old Panda framework.
     entries = []
     for relative, expected in manifest["snapshot_files"].items():
         source = DONOR / relative
@@ -42,6 +53,9 @@ def plan(target: Path, manifest: dict) -> list[tuple[Path, Path]]:
             raise ValueError(f"Missing donor source: {source}")
         if git_blob_sha(source.read_bytes()) != expected:
             raise ValueError(f"Donor source differs from pinned manifest: {relative}")
+        if relative in preserved_safety:
+            print(f"PRESERVE historical 2025 safety source: {relative}")
+            continue
         entries.append((source, target / "opendbc_repo" / relative))
 
     # Small application-level port of mpurnell1's EPS/lane-change handback fix.
