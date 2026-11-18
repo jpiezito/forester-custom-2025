@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "frozen"))
 from check_tizi_target import parse_device_type, REQUIRED_DEVICE, REQUIRED_OS_VERSION
 
