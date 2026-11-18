@@ -6,6 +6,10 @@ on:
     paths:
       - 'tools/frozen/check_tizi_target.py'
       - 'tools/frozen/package_c3x_prebuilt.sh'
+      - 'tools/frozen/stage_tizi_runtime.py'
+      - 'tools/frozen/audit_tizi_package.py'
+      - 'tests/test_tizi_package.py'
+      - 'tests/test_tizi_stage.py'
       - 'tools/validate_frozen_runtime.py'
       - 'tests/test_tizi_target.py'
       - 'docs/forester-frozen-source.json'
@@ -28,7 +32,7 @@ jobs:
       - name: Check the original 2025 device model mapping
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s tests -p 'test_tizi_target.py' -v
+          python3 -m unittest discover -s tests -p 'test_tizi_*.py' -v
           python3 tools/validate_frozen_runtime.py .
           bash -n tools/frozen/package_c3x_prebuilt.sh
 
