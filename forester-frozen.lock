@@ -1,0 +1,10 @@
+FORESTER 2025 PRIVATE FROZEN RELEASE CANDIDATE
+
+This marker tells launch_chffrplus.sh not to activate previously staged
+automatic application updates.
+
+The process manager also disables the background software updater.
+AGNOS firmware version mismatches are treated as a startup incompatibility
+and must be handled manually after deliberate device validation.
+
+THIS BRANCH IS NOT A VERIFIED COMMA 3X PREBUILT.
