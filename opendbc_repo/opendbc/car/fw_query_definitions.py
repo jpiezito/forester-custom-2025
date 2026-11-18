@@ -109,6 +109,9 @@ class FwQueryConfig:
   # Function a brand can implement to provide better fuzzy matching. Takes in FW versions and VIN,
   # returns set of candidates. Only will match if one candidate is returned
   match_fw_to_car_fuzzy: Callable[[LiveFwVersions, str, OfflineFwVersions], set[str]] | None = None
+  # Forester 2025 compatibility: donor Subaru firmware-version format metadata.
+  # The legacy firmware matcher retains its historical behavior.
+  fw_version_regex: bytes | None = None
 
   def __post_init__(self):
     # Asserts that a request exists if extra ecus are used
