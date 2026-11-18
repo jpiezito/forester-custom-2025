@@ -1,0 +1,7 @@
+ fd7bd0df50a95dca3f180705721aa1fa300aef0f msgq_repo (fd7bd0d)
+ c7126f8ba620eb06fe345013081e97503331bbe1 opendbc_repo (c7126f8)
+ 69ab12ee2a2958bb9825bd772ff03be6714b6c0e panda (69ab12e)
+ 7fddc8e6d49def83c952a78673179bdc62789214 rednose_repo (7fddc8e)
+ 03cac2d30e111e0689c0429cb8c1fe6cb5a905af sunnypilot/neural_network_data (heads/master)
+ 389815b8ca5302ce7c1504b7841d4eb61a8cd51b teleoprtc_repo (389815b)
+ d2bb1bcb976f106a41928f2d66d354ab7afd6f59 tinygrad_repo (d2bb1bc)
