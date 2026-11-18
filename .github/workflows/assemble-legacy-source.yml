@@ -1,0 +1,70 @@
+name: Assemble 2025 Subaru overlay (non-deployable)
+
+on:
+  push:
+    branches: [development]
+
+permissions:
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout private integration project
+        uses: actions/checkout@v4
+
+      - name: Python for static regression tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Validate pinned donor files and isolated SnG behavior
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Checkout historical Sunnypilot 2025
+        run: |
+          set -euo pipefail
+          export GIT_LFS_SKIP_SMUDGE=1
+          git clone --no-checkout https://github.com/sunnypilot/sunnypilot.git "$RUNNER_TEMP/sunnypilot-2025"
+          git -C "$RUNNER_TEMP/sunnypilot-2025" checkout 4962753e47d58f6c86fc284710b6a444ae45788f
+          git -C "$RUNNER_TEMP/sunnypilot-2025" submodule update --init opendbc_repo
+
+      - name: Dry-run overlay assembly
+        run: |
+          python tools/prepare_2025_subaru_tree.py "$RUNNER_TEMP/sunnypilot-2025"
+
+      - name: Assemble donor Subaru files into disposable checkout
+        run: |
+          python tools/prepare_2025_subaru_tree.py "$RUNNER_TEMP/sunnypilot-2025" --apply
+
+      - name: Syntax and whitespace checks (not hardware validation)
+        run: |
+          set -euo pipefail
+          python -m compileall -q "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/car/subaru"
+          python -m compileall -q "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/sunnypilot/car/subaru"
+          python -m py_compile "$RUNNER_TEMP/sunnypilot-2025/selfdrive/controls/lib/desire_helper.py"
+          python -m py_compile "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/sunnypilot/car/interfaces.py"
+          git -C "$RUNNER_TEMP/sunnypilot-2025" diff --check
+          git -C "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo" diff --check
+
+      - name: Generate reviewable patches
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          git -C "$RUNNER_TEMP/sunnypilot-2025" diff --binary -- selfdrive/controls/lib/desire_helper.py > artifacts/2025-controls.patch
+          git -C "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo" diff --binary -- opendbc > artifacts/2025-subaru-opendbc.patch
+          cp integration/sources.json artifacts/integration-sources.json
+          test -s artifacts/2025-controls.patch
+          test -s artifacts/2025-subaru-opendbc.patch
+
+      - name: Upload source patches for review (NOT an installable build)
+        uses: actions/upload-artifact@v4
+        with:
+          name: 2025-subaru-source-patches-NOT-DEPLOYABLE
+          path: artifacts/
+          retention-days: 30
+
+# Does not compile Panda firmware, test real CAN frames, validate driver monitoring,
+# build a prebuilt release, or install anything on a vehicle.
