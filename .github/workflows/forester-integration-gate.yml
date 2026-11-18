@@ -1,0 +1,86 @@
+name: Forester 2025 — integration gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-assembled-source:
+    name: Verify legacy source and donor safety
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout private integration sources (development)
+        uses: actions/checkout@v4
+        with:
+          ref: development
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Check pinned donor blobs and Subaru SnG behavior
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+      - name: Install 2025 OpenDBC safety build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config
+          python -m pip install --disable-pip-version-check 'scons>=4.7,<5' 'cffi>=1.15'
+
+      - name: Fetch exact historical Sunnypilot and OpenDBC source
+        run: |
+          set -euo pipefail
+          export GIT_LFS_SKIP_SMUDGE=1
+          git clone --no-checkout https://github.com/sunnypilot/sunnypilot.git "$RUNNER_TEMP/sunnypilot-2025"
+          git -C "$RUNNER_TEMP/sunnypilot-2025" checkout 4962753e47d58f6c86fc284710b6a444ae45788f
+          git -C "$RUNNER_TEMP/sunnypilot-2025" submodule update --init opendbc_repo
+          test "$(git -C "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo" rev-parse HEAD)" = "c7126f8ba620eb06fe345013081e97503331bbe1"
+
+      - name: Preview and apply donor overlays to throwaway checkout
+        run: |
+          set -euo pipefail
+          python tools/prepare_2025_subaru_tree.py "$RUNNER_TEMP/sunnypilot-2025"
+          python tools/prepare_2025_subaru_tree.py "$RUNNER_TEMP/sunnypilot-2025" --apply
+          python -m compileall -q "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/car/subaru"
+          python -m compileall -q "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/sunnypilot/car/subaru"
+          python -m py_compile "$RUNNER_TEMP/sunnypilot-2025/selfdrive/controls/lib/desire_helper.py"
+          python -m py_compile "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/sunnypilot/car/interfaces.py"
+          git -C "$RUNNER_TEMP/sunnypilot-2025" diff --check
+          git -C "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo" diff --check
+
+      - name: Regenerate donor-compatible 2025 CAN databases
+        run: |
+          set -euo pipefail
+          python "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/dbc/generator/generator.py"
+          python tools/verify_sng_dbc.py "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo/opendbc/dbc/subaru_global_2017_generated.dbc"
+
+      - name: Build 2025 Panda safety with mpurnell1 Subaru changes
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo"
+          scons -Q -j2 opendbc/safety/tests/libsafety/libsafety.so
+          cd "$GITHUB_WORKSPACE"
+          PYTHONPATH="$RUNNER_TEMP/sunnypilot-2025/opendbc_repo" python tools/check_sng_panda_gate.py
+
+      - name: Export reviewed source patches (not a prebuilt)
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          git -C "$RUNNER_TEMP/sunnypilot-2025" diff --binary -- selfdrive/controls/lib/desire_helper.py > artifacts/legacy-2025-controls.patch
+          git -C "$RUNNER_TEMP/sunnypilot-2025/opendbc_repo" diff --binary -- opendbc > artifacts/subaru-opendbc.patch
+          cp integration/sources.json artifacts/source-manifest.json
+          test -s artifacts/legacy-2025-controls.patch
+          test -s artifacts/subaru-opendbc.patch
+          sha256sum artifacts/* > artifacts/SHA256SUMS
+
+      - name: Upload validated source patches
+        uses: actions/upload-artifact@v4
+        with:
+          name: forester-2025-source-patches-NOT-PREBUILT
+          path: artifacts/
+          retention-days: 30
