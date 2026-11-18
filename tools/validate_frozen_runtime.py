@@ -16,6 +16,11 @@ def check(root: Path):
             errors.append("Source manifest must disable automatic updater")
         if m.get("installable_prebuilt") is not False:
             errors.append("Candidate must not claim installation readiness")
+    launch_env = (root / "launch_env.sh").read_text()
+    if m.get("agnos_required") != "13.1" or 'AGNOS_VERSION="13.1"' not in launch_env:
+        errors.append("Frozen AGNOS requirement must match source-pinned 13.1")
+    if m.get("device_agnos_verified") is not False:
+        errors.append("Do not declare device compatibility before hardware validation")
     config = (root / "system/manager/process_config.py").read_text()
     for item in (
         'PythonProcess("updated", "system.updated.updated", only_offroad, enabled=False)',
