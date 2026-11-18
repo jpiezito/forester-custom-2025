@@ -1,0 +1,98 @@
+name: Produce owned Forester frozen source candidate
+
+on:
+  push:
+    branches: [development]
+    paths:
+      - '.github/workflows/create-frozen-candidate.yml'
+      - 'tools/apply_to_standalone_2025.py'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: produce-frozen-2025-candidate
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    name: Integrate and check owned 2025 source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout reviewed Subaru donor integration
+        uses: actions/checkout@v4
+        with:
+          ref: development
+          path: overlay
+          persist-credentials: false
+
+      - name: Checkout fully owned 2025 source tree
+        uses: actions/checkout@v4
+        with:
+          ref: standalone-2025
+          path: full2025
+          fetch-depth: 1
+          persist-credentials: true
+          lfs: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Verify donor, no unattended updates, and create frozen candidate
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/overlay"
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          TARGET="$GITHUB_WORKSPACE/full2025"
+          if git -C "$TARGET" ls-remote --exit-code --heads origin forester-frozen-candidate >/dev/null 2>&1; then
+            echo "::error::The candidate already exists. Do not overwrite an owned frozen build."
+            exit 1
+          fi
+          git -C "$TARGET" switch -c forester-frozen-candidate
+          python tools/apply_to_standalone_2025.py "$TARGET"
+          python tools/apply_to_standalone_2025.py "$TARGET" --apply
+          python -m py_compile "$TARGET/system/manager/process_config.py"
+          python -m py_compile "$TARGET/selfdrive/controls/lib/desire_helper.py"
+          python -m compileall -q "$TARGET/opendbc_repo/opendbc/car/subaru" "$TARGET/opendbc_repo/opendbc/sunnypilot/car/subaru"
+          git -C "$TARGET" diff --check
+
+      - name: Generate owned OpenDBC CAN definitions and check SnG
+        run: |
+          set -euo pipefail
+          TARGET="$GITHUB_WORKSPACE/full2025"
+          export PYTHONPATH="$TARGET/opendbc_repo:$TARGET"
+          python "$TARGET/opendbc_repo/opendbc/dbc/generator/generator.py"
+          python "$GITHUB_WORKSPACE/overlay/tools/verify_sng_dbc.py" \
+            "$TARGET/opendbc_repo/opendbc/dbc/subaru_global_2017_generated.dbc"
+
+      - name: Compile real historical Panda safety interface and check SnG
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check 'cffi>=1.15' 'scons>=4.7,<5'
+          TARGET="$GITHUB_WORKSPACE/full2025"
+          cd "$TARGET/opendbc_repo"
+          scons -Q -j2 opendbc/safety/tests/libsafety/libsafety.so
+          cd "$GITHUB_WORKSPACE/overlay"
+          PYTHONPATH="$TARGET/opendbc_repo" python tools/check_sng_panda_gate.py
+
+      - name: Commit frozen candidate into my private repository
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/full2025"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git ls-files -s | awk '$1 == "160000" { found=1 } END { exit found ? 0 : 1 }'; then
+            echo "::error::A foreign Git submodule was introduced"
+            exit 1
+          fi
+          test ! -e .gitmodules
+          test ! -e .lfsconfig
+          test -f docs/forester-frozen-source.json
+          git commit -m "Forester frozen 2025 source with pinned Subaru SnG and EPS recovery"
+          git push origin HEAD:refs/heads/forester-frozen-candidate
+          echo "Independent candidate source created; no installer built yet."
