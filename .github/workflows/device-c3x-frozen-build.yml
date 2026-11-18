@@ -31,7 +31,8 @@ jobs:
       - name: Checkout pinned Subaru safety test harness
         uses: actions/checkout@v4
         with:
-          ref: development
+          # Fixed historical harness revision; do not silently follow development.
+          ref: 906f319698ca966fc65b142fd50c7d0175561684
           path: checks
           persist-credentials: false
 
