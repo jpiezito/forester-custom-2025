@@ -125,7 +125,9 @@ class DesireHelper:
     else:
       self.lane_change_timer += DT_MDL
 
-    self.prev_one_blinker = one_blinker
+    # Preserve mpurnell1 handback behavior: a temporary EPS steering fault during a turn
+    # should not be interpreted as releasing and re-pressing the turn signal.
+    self.prev_one_blinker = one_blinker and (lateral_active or carstate.steerFaultTemporary)
 
     if self.lane_turn_direction != TurnDirection.none:
       self.desire = TURN_DESIRES[self.lane_turn_direction]

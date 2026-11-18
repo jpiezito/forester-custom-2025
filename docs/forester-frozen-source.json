@@ -1,0 +1,10 @@
+{
+  "status": "source-candidate-not-device-ready",
+  "sunnypilot_commit": "4962753e47d58f6c86fc284710b6a444ae45788f",
+  "opendbc_2025_commit": "c7126f8ba620eb06fe345013081e97503331bbe1",
+  "donor_opendbc_commit": "c08d4d86d81048447ce0e2dbe1f50745adce096e",
+  "driver_monitoring": "2025 retained",
+  "panda_safety": "2025 retained",
+  "automatic_application_updater": false,
+  "installable_prebuilt": false
+}
