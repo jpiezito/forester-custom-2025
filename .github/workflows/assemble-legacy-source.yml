@@ -3,6 +3,8 @@ name: Assemble 2025 Subaru overlay (non-deployable)
 on:
   push:
     branches: [development]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
