@@ -71,6 +71,14 @@ jobs:
             --exclude='/.github/workflows/' "$SOURCE/" "$GITHUB_WORKSPACE/"
           mkdir -p "$GITHUB_WORKSPACE/docs/upstream-provenance"
           cp "$SOURCE/.gitmodules" "$GITHUB_WORKSPACE/docs/upstream-provenance/2025-original.gitmodules.txt"
+          if test -f "$SOURCE/.lfsconfig"; then
+            cp "$SOURCE/.lfsconfig" "$GITHUB_WORKSPACE/docs/upstream-provenance/2025-original.lfsconfig.txt"
+          fi
+          # The upstream .lfsconfig sends Git LFS uploads to Sunnypilot GitLab
+          # over SSH. Do NOT retain it in our standalone private GitHub source.
+          rm -f "$GITHUB_WORKSPACE/.lfsconfig"
+          git config --local --unset-all lfs.url || true
+          git config --local --unset-all lfs.pushurl || true
           cp "$RUNNER_TEMP/sunnypilot-submodules.txt" "$GITHUB_WORKSPACE/docs/upstream-provenance/2025-submodule-commits.txt"
           if test -d "$SOURCE/.github/workflows"; then
             mkdir -p "$GITHUB_WORKSPACE/docs/upstream-provenance/2025-original-workflows"
