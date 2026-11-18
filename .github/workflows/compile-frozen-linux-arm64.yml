@@ -5,6 +5,10 @@ on:
     branches: [forester-frozen-candidate]
     paths:
       - '.github/workflows/compile-frozen-linux-arm64.yml'
+      - 'opendbc_repo/opendbc/car/fw_query_definitions.py'
+      - 'opendbc_repo/opendbc/car/subaru/**'
+      - 'launch_chffrplus.sh'
+      - 'tools/validate_frozen_runtime.py'
   workflow_dispatch:
 
 permissions:
@@ -31,6 +35,7 @@ jobs:
           test -d panda
           test -d opendbc_repo
           test -d sunnypilot/neural_network_data
+          python tools/validate_frozen_runtime.py .
           if git ls-files -s | awk '$1 == "160000" { found=1 } END { exit found ? 0 : 1 }'; then
             echo "::error::Git submodule gitlink found; build not self-contained"
             exit 1
@@ -84,6 +89,7 @@ jobs:
           python --version
           scons --version
           python -c "import numpy, capnp, cffi; print('Core Python runtime imports OK')"
+          PYTHONPATH="$GITHUB_WORKSPACE" python -c "from opendbc.car.subaru.values import FW_QUERY_CONFIG; assert FW_QUERY_CONFIG.fw_version_regex is not None; print('Donor Subaru firmware metadata compatible with 2025')"
 
       - name: Compile full minimal Sunnypilot source on hosted ARM64
         run: |
