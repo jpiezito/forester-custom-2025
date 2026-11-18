@@ -1,0 +1,47 @@
+name: Preserve 2025 Linux build environment in my private registry
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  archive-build-environment:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux/amd64
+            suffix: amd64
+          - runner: ubuntu-24.04-arm
+            platform: linux/arm64
+            suffix: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: standalone-2025
+
+      - name: Login to my GitHub package registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build original 2025 Ubuntu toolchain and store image privately
+        env:
+          IMAGE: ghcr.io/jpiezito/forester-2025-ubuntu-build:${{ matrix.suffix }}
+        run: |
+          set -euo pipefail
+          docker build --file Dockerfile.openpilot_base \
+            --tag "$IMAGE" .
+          docker push "$IMAGE"
+          docker image inspect "$IMAGE" \
+            --format 'LOCAL_IMAGE_ID={{.Id}}'
+          echo "The Docker image stores Ubuntu build dependencies and tools in our GitHub registry."
+          echo "The Comma 3X AGNOS runtime is not included or replaced by this build image."
