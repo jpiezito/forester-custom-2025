@@ -6,5 +6,7 @@
   "driver_monitoring": "2025 retained",
   "panda_safety": "2025 retained",
   "automatic_application_updater": false,
-  "installable_prebuilt": false
+  "installable_prebuilt": false,
+  "agnos_required": "13.1",
+  "device_agnos_verified": false
 }
