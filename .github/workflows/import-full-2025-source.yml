@@ -40,7 +40,10 @@ jobs:
           SOURCE="$RUNNER_TEMP/sunnypilot-2025"
           git clone --depth 1 --branch v2025.002.000 https://github.com/sunnypilot/sunnypilot.git "$SOURCE"
           test "$(git -C "$SOURCE" rev-parse HEAD)" = "4962753e47d58f6c86fc284710b6a444ae45788f"
-          git -C "$SOURCE" submodule update --init --recursive --jobs 3 --depth 1
+          if ! git -C "$SOURCE" submodule update --init --recursive --jobs 3 --depth 1; then
+            echo "Shallow submodule retrieval missed a pinned historical commit. Retrying with full history."
+            git -C "$SOURCE" submodule update --init --recursive --jobs 2
+          fi
           git -C "$SOURCE" submodule status --recursive > "$RUNNER_TEMP/sunnypilot-submodules.txt"
           cat "$RUNNER_TEMP/sunnypilot-submodules.txt"
           if grep -qE '^[-+U]' "$RUNNER_TEMP/sunnypilot-submodules.txt"; then
