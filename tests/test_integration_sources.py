@@ -6,7 +6,9 @@ import ast
 import hashlib
 import json
 from pathlib import Path
+import tempfile
 import unittest
+import importlib.util
 
 ROOT = Path(__file__).resolve().parents[1]
 DONOR = ROOT / "integration" / "donor"
@@ -49,6 +51,39 @@ class TestIntegrationSources(unittest.TestCase):
         paths = [str(p).lower() for p in (ROOT / "integration" / "legacy-overlay").rglob("*") if p.is_file()]
         self.assertFalse(any("monitoring/" in p or "dmonitoring" in p for p in paths),
                          "Legacy driver-monitoring files should be preserved, not overwritten")
+
+
+    def test_legacy_safety_framework_is_not_overwritten(self):
+        # Verify the actual assembly plan, rather than merely searching text.
+        script_path = ROOT / "tools" / "prepare_2025_subaru_tree.py"
+        spec = importlib.util.spec_from_file_location("forester_assembler", script_path)
+        assembler = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(assembler)
+        manifest = dict(self.manifest)
+        preserved = {}
+        with tempfile.TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir)
+            for relative in self.manifest["legacy_preserved_safety"]:
+                legacy = target / "opendbc_repo" / relative
+                legacy.parent.mkdir(parents=True, exist_ok=True)
+                legacy.write_text("2025 pinned safety placeholder: " + relative)
+                preserved[relative] = assembler.git_blob_sha(legacy.read_bytes())
+            manifest["legacy_preserved_safety"] = preserved
+            changes = assembler.plan(target, manifest)
+            overwritten = {
+                str(destination.relative_to(target / "opendbc_repo"))
+                for _, destination in changes
+                if destination.is_relative_to(target / "opendbc_repo")
+            }
+            self.assertFalse(overwritten.intersection(preserved),
+                             "Do not transplant donor Panda safety sources into 2025")
+            for source, destination in changes:
+                self.assertTrue(source.is_file())
+            # Fail closed if historical safety code deviates from the pinned baseline.
+            changed = target / "opendbc_repo" / next(iter(preserved))
+            changed.write_text("different safety code")
+            with self.assertRaisesRegex(ValueError, "Legacy Panda safety baseline changed"):
+                assembler.plan(target, manifest)
 
 
 if __name__ == "__main__":
