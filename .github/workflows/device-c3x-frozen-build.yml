@@ -1,0 +1,78 @@
+name: Build frozen Forester test prebuilt on real Comma 3X
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tici-device-build:
+    name: Compile, validate, and package on AGNOS 13.1 TICI
+    runs-on: [self-hosted, tici]
+    timeout-minutes: 180
+    steps:
+      - name: Checkout complete self-owned frozen candidate
+        uses: actions/checkout@v4
+        with:
+          ref: forester-frozen-candidate
+          path: forester
+          lfs: true
+          persist-credentials: false
+
+      - name: Checkout pinned Subaru safety test harness
+        uses: actions/checkout@v4
+        with:
+          ref: development
+          path: checks
+          persist-credentials: false
+
+      - name: Fail closed on incorrect hardware or AGNOS
+        run: |
+          set -euo pipefail
+          test -f /TICI
+          test -f /AGNOS
+          test "$(uname -m)" = "aarch64"
+          test "$(< /VERSION)" = "13.1"
+          cd "$GITHUB_WORKSPACE/forester"
+          python3 tools/validate_frozen_runtime.py .
+          test ! -e .gitmodules
+          test ! -e .lfsconfig
+
+      - name: Compile full native driver-assistance source on device
+        run: |
+          set -euo pipefail
+          source /etc/profile
+          export UV_PROJECT_ENVIRONMENT="$HOME/venv"
+          export VIRTUAL_ENV="$UV_PROJECT_ENVIRONMENT"
+          test -f "$VIRTUAL_ENV/bin/activate"
+          source "$VIRTUAL_ENV/bin/activate"
+          cd "$GITHUB_WORKSPACE/forester"
+          export PYTHONPATH="$PWD"
+          scons -j2 --minimal
+
+      - name: Verify actual compiled 2025 Panda safety and Subaru SnG gate
+        run: |
+          set -euo pipefail
+          source /etc/profile
+          source "$HOME/venv/bin/activate"
+          cd "$GITHUB_WORKSPACE/forester/opendbc_repo"
+          scons -Q -j2 opendbc/safety/tests/libsafety/libsafety.so
+          PYTHONPATH="$PWD" python "$GITHUB_WORKSPACE/checks/tools/check_sng_panda_gate.py"
+
+      - name: Package only native TICI prebuilt snapshot
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE/forester"
+          bash tools/frozen/package_c3x_prebuilt.sh "$RUNNER_TEMP/forester-c3x-output"
+          test -s "$RUNNER_TEMP/forester-c3x-output/forester-2025-frozen-c3x-test-candidate.tar.gz"
+
+      - name: Upload private device-built test archive (not road validated)
+        uses: actions/upload-artifact@v4
+        with:
+          name: forester-2025-frozen-C3X-DEVICE-BUILT-TEST-CANDIDATE
+          path: |
+            ${{ runner.temp }}/forester-c3x-output/forester-2025-frozen-c3x-test-candidate.tar.gz
+            ${{ runner.temp }}/forester-c3x-output/forester-2025-frozen-c3x-test-candidate.tar.gz.sha256
+          retention-days: 7
+          compression-level: 0
