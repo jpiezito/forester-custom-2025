@@ -1,6 +1,9 @@
 name: Mirror 2025 Python dependencies to private GitHub
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mirror-python-dependencies.yml']
   workflow_dispatch:
 
 permissions:
