@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "source_branch": "forester-mici-port",
+  "source_baseline": "Sunnypilot v2025.002.000 plus pinned Forester Subaru overlays",
+  "targets": {
+    "tizi": {
+      "product": "comma 3X",
+      "hardware_codename": "tizi",
+      "source_branch": "forester-frozen-candidate",
+      "legacy_agnos": "13.1",
+      "source_build_status": "hosted-linux-arm64-passed",
+      "native_device_build_verified": false,
+      "installable": false
+    },
+    "mici": {
+      "product": "comma four",
+      "hardware_codename": "mici",
+      "source_branch": "forester-mici-port",
+      "status": "port-in-progress",
+      "agnos_verified_versions": [],
+      "checks": {
+        "native_mici_hardware": "not-tested",
+        "OS_and_runtime_API": "not-ported",
+        "UI_renderer": "not-ported-2025-Qt-versus-MICI-raylib",
+        "camera_inference_models": "not-tested",
+        "Panda_firmware_and_safety": "not-tested",
+        "Subaru_stop_and_go": "not-tested",
+        "driver_monitoring": "not-ported-or-tested",
+        "complete_native_prebuilt": "not-built",
+        "supported_installation": "not-verified"
+      },
+      "installable": false
+    }
+  },
+  "release_policy": "Never use TIZI-native output or AGNOS 13.1 assumption on MICI. Native MICI build + safety and runtime compatibility must pass separately. No automatic updates."
+}
