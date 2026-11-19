@@ -78,7 +78,7 @@ jobs:
           set -euo pipefail
           python3 -m unittest discover -s integration/tests -p 'test_*.py' -v
 
-      - name: Validate required SL2 and SL3 QCOM tinygrad URLs and SHA-256
+      - name: Validate SL2 and SL3 metadata against immutable private model release
         shell: bash
         run: |
           set -euo pipefail
@@ -86,43 +86,40 @@ jobs:
           python3 - <<'PY'
           import json
           from pathlib import Path
-          from urllib.parse import urlsplit
           catalog = json.loads(Path("openpilot/sunnypilot/models/forester_pinned_qcom_v25.json").read_text())
           models = {x["short_name"]: x for x in catalog["bundles"]}
           checks = {
             "SL2": "385faef1e43537bb39fc7d880ebd469747841968b280e3cbb1a728edf64e624e",
             "SL3": "19fb4cb7238bb98c5262c71f62b968cac34b4bc7632c4502d027ecf6511b3711",
           }
-          downloads, sums = [], []
+          sums = []
           for short_name, sha in checks.items():
             entry = models[short_name]
             assert entry["is_big"] is False and entry["runner"] == "tinygrad"
             assert entry["minimum_selector_version"] == "21"
             artifact = entry["models"][0]["artifact"]
             file_name = artifact["file_name"]
-            url = artifact["download_uri"]["url"]
             assert Path(file_name).name == file_name and file_name.endswith("_tinygrad.pkl")
-            assert urlsplit(url).scheme == "https" and urlsplit(url).hostname == "huggingface.co"
             assert artifact["download_uri"]["sha256"] == sha
-            downloads.append(f"{file_name}\t{url}\t{sha}\n")
-            sums.append(f"{sha}  {file_name}\n")
-          Path("sl-model-downloads.tsv").write_text("".join(downloads))
-          Path("forester_models/SHA256SUMS").write_text("".join(sums))
+            sums.append(f"{sha}  {file_name}\\n")
+          Path("forester_models/SHA256SUMS.expected").write_text("".join(sums))
           PY
 
-      - name: Download and SHA-256 verify both required Space Lab binaries
+      - name: Retrieve both required models exclusively from our private GitHub Release
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          while IFS=$'\t' read -r filename url sha; do
-            echo "Downloading required Forester model: $filename"
-            curl --fail --location --retry 5 --retry-delay 10 \
-              --connect-timeout 45 --speed-time 240 --speed-limit 1024 \
-              --output "forester_models/$filename" "$url"
-            printf '%s  %s\n' "$sha" "forester_models/$filename" | sha256sum --check
-          done < sl-model-downloads.tsv
+          gh release download forester-required-spacelab-models-v1 \\
+            --repo "$GITHUB_REPOSITORY" \\
+            --pattern '*_tinygrad.pkl' --pattern 'SHA256SUMS' \\
+            --dir forester_models
           (cd forester_models && sha256sum --check SHA256SUMS)
+          cmp forester_models/SHA256SUMS.expected forester_models/SHA256SUMS
+          rm forester_models/SHA256SUMS.expected
           test "$(find forester_models -name '*_tinygrad.pkl' -type f | wc -l)" -eq 2
+          echo 'Both Space Lab binaries are owned by our private fork and SHA256 verified.'
 
       - name: Mark this as a candidate, not the completed 2025 DM integration
         shell: bash
