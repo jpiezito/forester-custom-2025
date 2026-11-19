@@ -123,6 +123,18 @@ jobs:
           tar -tzf forester-2025-frozen-tizi-c3x-test-candidate.tar.gz | grep -Fx './forester-frozen.lock'
           test -n "$FROZEN_SHA"
 
+      - name: Independently audit the extracted device-built archive
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/tizi-release-audit"
+          tar -xzf dist/forester-2025-frozen-tizi-c3x-test-candidate.tar.gz -C "$RUNNER_TEMP/tizi-release-audit"
+          # The audit comes from the archive itself; the external SHA256 validation
+          # above guards the archive against changes after the native device job.
+          python3 "$RUNNER_TEMP/tizi-release-audit/tools/frozen/audit_tizi_package.py" "$RUNNER_TEMP/tizi-release-audit"
+          test -f "$RUNNER_TEMP/tizi-release-audit/FORESTER-FROZEN-BUILD.txt"
+          grep -Fx 'Required AGNOS: 13.1' "$RUNNER_TEMP/tizi-release-audit/FORESTER-FROZEN-BUILD.txt"
+          grep -Fx 'Release status: DEVICE-BUILT TEST CANDIDATE (NOT ROAD VALIDATED)' "$RUNNER_TEMP/tizi-release-audit/FORESTER-FROZEN-BUILD.txt"
+
       - name: Save one immutable private DRAFT release, not an install recommendation
         env:
           GH_TOKEN: ${{ github.token }}
