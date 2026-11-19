@@ -5,6 +5,8 @@ on:
     branches: [forester-2026-agnos19-working]
     paths:
       - 'integration/**'
+      - 'tools/forester/compile_2025_dm_tizi.sh'
+      - 'openpilot/selfdrive/modeld/forester_2025_*.py'
       - 'openpilot/selfdrive/ui/sunnypilot/layouts/settings/software.py'
       - 'openpilot/system/updated/updated.py'
       - 'openpilot/common/params_keys.h'
@@ -65,6 +67,9 @@ jobs:
               ast.parse(f.read_text(), filename=str(f))
           print("Python AST parse PASS")
           PY
+
+      - name: Parse original 2025 Qualcomm compile recipe without executing it
+        run: bash -n tools/forester/compile_2025_dm_tizi.sh
 
       - name: Run Subaru and driver-monitoring adapter regression tests
         run: python3 -m unittest discover -s integration/tests -p 'test_*.py' -v
