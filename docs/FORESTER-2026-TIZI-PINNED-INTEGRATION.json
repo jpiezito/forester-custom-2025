@@ -1,5 +1,5 @@
 {
-  "status": "2026-agnos19-natively-compiled-runtime-confirmed-prebuilt-packager-created-unverified-2025DM-inactive",
+  "status": "prebuilt-candidate-packaging-preflight-checks-committed-waiting-for-github-actions-success-2025-DM-inactive",
   "device": "tizi",
   "agnos": "19.9",
   "base": {
@@ -169,6 +169,19 @@
     "offline_model_install_helper": "openpilot/sunnypilot/models/forester_preload.py",
     "device_install_status": "Not approved; original 2025 driver monitoring not yet activated or tested on real hardware",
     "testing_status": "Source checks included in workflow, successful run not confirmed",
-    "device_runtime_changes": "No live DM/steering activation changes; packaged 2026 staging runtime remains original"
+    "device_runtime_changes": "No live DM/steering activation changes; packaged 2026 staging runtime remains original",
+    "manifest_file": "FORESTER-BUILD-MANIFEST.json",
+    "archive_integrity_verifier": "tools/forester/verify_candidate.py",
+    "archive_integrity_tests": "integration/tests/test_forester_candidate_verifier.py",
+    "atomic_model_cache_installer_test": "integration/tests/test_forester_preload.py",
+    "artifact_upload_requires": {
+      "native_elf_arch": "aarch64",
+      "agnos": "19.9",
+      "runtime_binary_sha_git_object_match": "sunnypilot f94831f",
+      "space_lab_sha256": "SL2 + SL3 official 2026-10-13 compiled variants",
+      "active_driver_monitoring": "2026 stock until original 2025 model runtime validated",
+      "archive_contents_verification": true
+    },
+    "source_test_status": "Historical policy method equality independently compared; CI execution still not confirmed"
   }
 }
