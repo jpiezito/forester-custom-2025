@@ -1,0 +1,90 @@
+name: Probe original 2025 DM with our own tinygrad compiler (CPU only)
+
+on:
+  push:
+    branches: [forester-2026-agnos19-working]
+    paths:
+      - '.github/workflows/forester-2025-dm-tinygrad-cpu-probe.yml'
+      - 'tools/forester/compile_2025_dm_tizi.sh'
+      - 'tinygrad_repo/examples/openpilot/compile_onnx.py'
+      - 'integration/2025dm/models/dmonitoring_model.onnx'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu-compiler-compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout self-contained pinned original 2025 model and tinygrad
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Install minimal Python CPU compatibility environment
+        run: |
+          python3 -m pip install --disable-pip-version-check 'numpy>=2.0,<3'
+
+      - name: Confirm standalone QCOM compile script is syntactically valid
+        shell: bash
+        run: |
+          bash -n tools/forester/compile_2025_dm_tizi.sh
+          # It must reject attempts to run on hosted x86 hardware and not
+          # overwrite the active 2026 driver monitoring model.
+          set +e
+          output="$(bash tools/forester/compile_2025_dm_tizi.sh --offroad-confirmed 2>&1)"
+          code=$?
+          set -e
+          echo "$output"
+          if [[ "$code" -ne 2 ]] || ! grep -q 'requires aarch64 TIZI/QCOM hardware' <<< "$output"; then
+            echo "::error::Original 2025 DM compiler did not reject non-TIZI architecture"
+            exit 1
+          fi
+
+      - name: Check 2025 model binary provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(stat -c %s integration/2025dm/models/dmonitoring_model.onnx)" = 7196502
+          echo '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb  integration/2025dm/models/dmonitoring_model.onnx' | sha256sum -c -
+
+      - name: Exercise vendored tinygrad compiler against actual 2025 ONNX on CPU
+        env:
+          PYTHONPATH: ${{ github.workspace }}/tinygrad_repo:${{ github.workspace }}
+          DEV: CPU
+          OPENPILOT_HACKS: 1
+          JIT_BATCH_SIZE: 0
+          CI: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tinygrad_repo/examples/openpilot/compile_onnx.py \
+            integration/2025dm/models/dmonitoring_model.onnx \
+            "$RUNNER_TEMP/forester-2025-dm-cpu-only.pkl" \
+            --out-of-band --benchmark-runs 0
+          test -s "$RUNNER_TEMP/forester-2025-dm-cpu-only.pkl"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          from examples.openpilot.helpers import load_pickle
+          artifact = load_pickle(Path(os.environ["RUNNER_TEMP"]) / "forester-2025-dm-cpu-only.pkl", out_of_band=True)
+          inputs, outputs = artifact['input_specs'], artifact['output_specs']
+          assert set(inputs) == {'input_img', 'calib'}, inputs
+          assert tuple(inputs['input_img'][0]) == (1, 1382400), inputs
+          assert tuple(inputs['calib'][0]) == (1, 3), inputs
+          assert set(outputs) == {'outputs'}, outputs
+          assert tuple(outputs['outputs'][0]) == (1, 596), outputs
+          print('PASS: modern vendored tinygrad can compile original 2025 DM ONNX on CPU.')
+          print('NOTE: CPU JIT is NOT TIZI/QCOM-compatible; no vehicle install, model substitution, or deployment.')
+          PY
+
+      - name: Print target-specific remaining requirement
+        if: always()
+        run: |
+          echo 'This validates the vendored compiler against original 2025 ONNX on Ubuntu CPU only.'
+          echo 'A real AGNOS 19.9 Qualcomm runner must still compile and validate the separate QCOM artifact.'
