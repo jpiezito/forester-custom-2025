@@ -66,6 +66,7 @@ def run() -> dict:
     "onroad_tested": False,
   }
 
+  previous_raw = None
   # CPU-generated solid luminance frames are intentionally synthetic and
   # are NOT sufficient to characterize driver-monitoring accuracy.
   for frame_id, brightness in enumerate((0, 127, 255), start=1):
@@ -79,8 +80,11 @@ def run() -> dict:
     jits["run"](output_buffers=output_buffers, input_img=img, calib=calib)
     raw = output_buffers["outputs"].numpy().astype(np.float32).reshape(-1)
     elapsed_ms = round((time.perf_counter() - started) * 1000, 3)
-    if raw.size != 596 or not np.all(np.isfinite(raw)):
-      raise RuntimeError("Compiled original 2025 Qualcomm model returned invalid 596-value result")
+    if raw.size != 596 or not np.all(np.isfinite(raw)) or not np.any(raw != 0):
+      raise RuntimeError("Compiled original 2025 Qualcomm model returned invalid or all-zero predictions")
+    if previous_raw is not None and not np.any(raw != previous_raw):
+      raise RuntimeError("Compiled original 2025 Qualcomm model did not respond to different frames")
+    previous_raw = raw.copy()
 
     msg = messaging.new_message("driverStateV2", valid=True)
     fill_2026_driver_state_from_original_2025(
