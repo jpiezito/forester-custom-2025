@@ -169,7 +169,7 @@ jobs:
             "install_verified_models": "python3 tools/forester/install_space_lab_models.py",
             "verified_onroad": False,
           }
-          Path("FORESTER-BUILD-MANIFEST.json").write_text(json.dumps(build, indent=2) + "\\n")
+          Path("FORESTER-BUILD-MANIFEST.json").write_text(json.dumps(build, indent=2) + "\n")
           PY
 
       - name: Create complete install-candidate tarball without compiler or external submodule fetching
