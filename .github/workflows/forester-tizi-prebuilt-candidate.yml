@@ -101,7 +101,7 @@ jobs:
             file_name = artifact["file_name"]
             assert Path(file_name).name == file_name and file_name.endswith("_tinygrad.pkl")
             assert artifact["download_uri"]["sha256"] == sha
-            sums.append(f"{sha}  {file_name}\\n")
+            sums.append(f"{sha}  {file_name}\n")
           Path("forester_models/SHA256SUMS.expected").write_text("".join(sums))
           PY
 
@@ -111,10 +111,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download forester-required-spacelab-models-v1 \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --pattern '*_tinygrad.pkl' --pattern 'SHA256SUMS' \\
-            --dir forester_models
+          gh release download forester-required-spacelab-models-v1 --repo "$GITHUB_REPOSITORY" --pattern '*_tinygrad.pkl' --pattern 'SHA256SUMS' --dir forester_models
           (cd forester_models && sha256sum --check SHA256SUMS)
           cmp forester_models/SHA256SUMS.expected forester_models/SHA256SUMS
           rm forester_models/SHA256SUMS.expected
