@@ -42,6 +42,10 @@ class HistoricalPolicyPortTests(unittest.TestCase):
       '                                    driver_data.readyProb, driver_data.notReadyProb)):\n'
       '      raise RuntimeError("FORESTER 2025 DM: original readyProb/notReadyProb model outputs missing; refusing incompatible 2026 DM model")',
     )
+    # In 2026 Cap'n Proto these old fields moved under DriverData.deprecated.
+    # Only the namespace changes; no original policy math or thresholds change.
+    old = old.replace("driver_data.readyProb", "driver_data.deprecated.readyProb")
+    old = old.replace("driver_data.notReadyProb", "driver_data.deprecated.notReadyProb")
     assert_same_method(self, old, PORTED, "_update_states")
 
   def test_calibration_channel_is_only_change_to_2025_run_step(self):
@@ -52,6 +56,8 @@ class HistoricalPolicyPortTests(unittest.TestCase):
     self.assertIn("class DriverMonitoring:", PORTED)
     self.assertIn("translate_legacy_2025(self, self.current_events.names)", PORTED)
     self.assertIn("original readyProb/notReadyProb model outputs missing", PORTED)
+    self.assertIn("driver_data.deprecated.readyProb", PORTED)
+    self.assertIn("driver_data.deprecated.notReadyProb", PORTED)
     self.assertNotIn("from openpilot.selfdrive.monitoring.policy import DriverMonitoring", PORTED)
 
   def test_original_2025_driving_model_is_not_compatible_yet(self):
