@@ -44,9 +44,22 @@ class DisableUpdatesSoftwareTabTests(unittest.TestCase):
       with self.subTest(snippet=snippet):
         self.assertIn(snippet, src)
 
-  def test_disable_updates_is_persistent_and_disabled_by_default(self):
+  def test_disable_updates_is_persistent_and_enabled_by_default(self):
     params = PARAMS.read_text()
-    self.assertIn('{"DisableUpdates", {PERSISTENT | BACKUP, BOOL, "0"}}', params)
+    self.assertIn('{"DisableUpdates", {PERSISTENT | BACKUP, BOOL, "1"}}', params)
+
+  def test_private_upload_defaults_and_gates(self):
+    params = PARAMS.read_text()
+    manager = (ROOT / "openpilot/system/manager/process_config.py").read_text()
+    for value in (
+      '{"ForesterAllowUploads", {PERSISTENT | BACKUP, BOOL, "0"}}',
+      '{"OnroadUploads", {PERSISTENT | BACKUP, BOOL, "0"}}',
+      '{"RecordFront", {PERSISTENT | BACKUP, BOOL, "0"}}',
+      '{"RecordAudio", {PERSISTENT | BACKUP, BOOL, "0"}}',
+    ):
+      self.assertIn(value, params)
+    self.assertIn('if not params.get_bool("ForesterAllowUploads"):', manager)
+    self.assertIn('return params.get_bool("ForesterAllowUploads") and use_sunnylink_uploader(params)', manager)
 
   def test_updater_exits_early_when_disabled(self):
     src = UPDATER.read_text()
