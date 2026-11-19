@@ -140,6 +140,37 @@ jobs:
             echo "This copies only model files into the device model cache; it does not select or activate one."
             echo "Not yet onroad or hardware-tested; do not use as a replacement for a working in-vehicle setup."
           } > FORESTER-PREBUILT-STATUS.txt
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+          manifest = json.loads(Path("openpilot/sunnypilot/models/forester_pinned_qcom_v25.json").read_text())
+          by_name = {model["short_name"]: model for model in manifest["bundles"]}
+          required = {}
+          for name in ("SL2", "SL3"):
+            item = by_name[name]
+            a = item["models"][0]["artifact"]
+            required[name] = {
+              "display_name": item["display_name"],
+              "ref": item["ref"],
+              "file_name": a["file_name"],
+              "sha256": a["download_uri"]["sha256"],
+            }
+          build = {
+            "type": "forester-tizi-prebuilt-candidate",
+            "device": "tizi",
+            "agnos_version": "19.9",
+            "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+            "compiled_runtime_base": "f94831f5532925f9db3319e9a978cc08c09b65b1",
+            "active_driver_monitoring": "2026 stock",
+            "historical_2025_monitoring_port_active": False,
+            "model_cache_path": "/data/media/0/models",
+            "required_models": required,
+            "install_verified_models": "python3 tools/forester/install_space_lab_models.py",
+            "verified_onroad": False,
+          }
+          Path("FORESTER-BUILD-MANIFEST.json").write_text(json.dumps(build, indent=2) + "\\n")
+          PY
 
       - name: Create complete install-candidate tarball without compiler or external submodule fetching
         shell: bash
