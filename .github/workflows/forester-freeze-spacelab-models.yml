@@ -1,0 +1,76 @@
+name: Freeze Space Lab 2 and 3 binaries in our private repository
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/forester-freeze-spacelab-models.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forester-private-spacelab-model-binaries
+  cancel-in-progress: false
+
+jobs:
+  freeze-model-assets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUT_RELEASE: forester-tizi-agnos19.9-prebuilt-candidate-v1
+      OUTPUT_RELEASE: forester-required-spacelab-models-v1
+    steps:
+      - name: Retrieve our permanent verified candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/candidate"
+          gh release download "$INPUT_RELEASE" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'forester-tizi-agnos19.9-prebuilt-candidate.tar.gz' \
+            --dir "$RUNNER_TEMP/candidate"
+          test -s "$RUNNER_TEMP/candidate/forester-tizi-agnos19.9-prebuilt-candidate.tar.gz"
+
+      - name: Extract only the two Space Lab models from our own archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/private_models"
+          tar -xzf "$RUNNER_TEMP/candidate/forester-tizi-agnos19.9-prebuilt-candidate.tar.gz" \
+            -C "$RUNNER_TEMP/private_models" \
+            './forester_models/driving_space_lab_2_july_26_2025_tinygrad.pkl' \
+            './forester_models/driving_space_lab_3_august_08_2025_tinygrad.pkl' \
+            './forester_models/SHA256SUMS'
+          cd "$RUNNER_TEMP/private_models/forester_models"
+          sha256sum --check SHA256SUMS
+          test "$(find . -maxdepth 1 -type f -name '*_tinygrad.pkl' | wc -l)" -eq 2
+
+      - name: Create versioned, permanent private model release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$OUTPUT_RELEASE" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Immutable private model release already exists; no changes made."
+            exit 0
+          fi
+          cat > "$RUNNER_TEMP/private_models/MODEL-NOTES.txt" <<'NOTES'
+          Permanent private archive of the exact Space Lab 2 and Space Lab 3
+          QCOM compiled tinygrad driving models, independently SHA256-verified
+          from Forester TIZI AGNOS 19.9 candidate v1.
+
+          Assets must be checked against SHA256SUMS before packaging.
+          No external model host is required to rebuild this candidate.
+          These are driving models, not driver-monitoring models or NNLC.
+          NOTES
+          cd "$RUNNER_TEMP/private_models/forester_models"
+          gh release create "$OUTPUT_RELEASE" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Forester private Space Lab 2 and Space Lab 3 - verified binaries" \
+            --notes-file "$RUNNER_TEMP/private_models/MODEL-NOTES.txt" \
+            driving_space_lab_2_july_26_2025_tinygrad.pkl \
+            driving_space_lab_3_august_08_2025_tinygrad.pkl \
+            SHA256SUMS
+          gh release view "$OUTPUT_RELEASE" --repo "$GITHUB_REPOSITORY"
