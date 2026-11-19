@@ -1,5 +1,5 @@
 {
-  "status": "source-imported-2025dm-policy-ported-inactive-original-model-archive-pending",
+  "status": "AGNOS19.9-source-imported-SL2-SL3-pinned-31_2026-models-catalog-added-binary-archive-and-native-tests-pending-not-installable",
   "device": "tizi",
   "agnos": "19.9",
   "base": {
@@ -111,5 +111,38 @@
       "Subaru CAN safety",
       "Panda safety"
     ]
+  },
+  "driving_models": {
+    "required": [
+      "Space Lab 2 (July 26, 2025)",
+      "Space Lab 3 (August 08, 2025)"
+    ],
+    "snapshot_source": "sunnypilot/sunnypilot-models gh-pages/docs/driving_models_v25.json",
+    "snapshot_source_blob_sha": "072ff1c14474d6646217197b516ae00b6370af6d",
+    "local_manifest": "openpilot/sunnypilot/models/forester_pinned_qcom_v25.json",
+    "official_catalog_bundles": 79,
+    "locally_pinned_bundles": 33,
+    "model_year_2026_entries": 31,
+    "architecture": "QCOM tinygrad 20 Hz small driving models (Comma 3X/TIZI)",
+    "model_selector_patch": "openpilot/sunnypilot/models/fetcher.py",
+    "model_catalog_merger": "openpilot/sunnypilot/models/forester_catalog.py",
+    "space_lab_2": {
+      "ref": "d3a0378ae601f61307a53d1173c251ee36c56317",
+      "file": "driving_space_lab_2_july_26_2025_tinygrad.pkl",
+      "sha256": "385faef1e43537bb39fc7d880ebd469747841968b280e3cbb1a728edf64e624e"
+    },
+    "space_lab_3": {
+      "ref": "659898d553eb68c981036811e1b92f6557d4e494",
+      "file": "driving_space_lab_3_august_08_2025_tinygrad.pkl",
+      "sha256": "19fb4cb7238bb98c5262c71f62b968cac34b4bc7632c4502d027ecf6511b3711"
+    },
+    "archive_workflow": ".github/workflows/forester-archive-space-lab-models.yml",
+    "archive_status": "committed, execution and binary availability not yet independently verified",
+    "release_archive_tag": "forester-required-spacelab-models-v1",
+    "test_file": "integration/tests/test_forester_driving_catalog.py",
+    "testing_status": "committed, no confirmed CI or Comma3X runtime pass",
+    "native_pkl_preloaded_into_prebuilt": false,
+    "nnlc_requirement": false,
+    "notes": "Driver monitoring and NNLC are separate from the selectable driving models. HF URLs remain the device download source; private GitHub release archive provides future prebuilt packaging source after workflow succeeds. No vehicle install advised until build/test gates pass."
   }
 }
