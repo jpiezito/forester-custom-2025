@@ -11,6 +11,7 @@ from requests.exceptions import (SSLError, RequestException, HTTPError)
 from openpilot.common.params import Params
 from openpilot.common.swaglog import cloudlog
 from openpilot.sunnypilot.models.helpers import is_bundle_version_compatible
+from openpilot.sunnypilot.models.forester_catalog import merge_model_catalog
 from openpilot.cereal import custom
 
 
@@ -153,7 +154,7 @@ class ModelFetcher:
       # Raise for any other 4xx/5xx
       response.raise_for_status()
 
-      json_data = response.json()
+      json_data = merge_model_catalog(response.json(), source)
       parsed = self.model_parser.parse_models(json_data)
       if parsed:
         self.model_caches[source].set(json_data)
@@ -184,6 +185,9 @@ class ModelFetcher:
       return []
 
     cached_data, is_expired = self.model_caches[source].get()
+    # Keep SL2, SL3 and the pinned 2026 tinygrad models selectable even if the
+    # upstream manifest is unavailable or a newer JSON drops their entries.
+    cached_data = merge_model_catalog(cached_data, source)
 
     if cached_data and not is_expired:
       # a source is refetched over a mismatch at most once per process: if the fresh
@@ -224,7 +228,7 @@ def get_cached_bundles(params: Params, source: str) -> list[custom.ModelManagerS
     cloudlog.warning(f"Unknown model source: {source}")
     return []
   _, suffix = ModelFetcher.MODEL_SOURCES[source]
-  cached_data = params.get(f"ModelManager_ModelsCache{suffix}")
+  cached_data = merge_model_catalog(params.get(f"ModelManager_ModelsCache{suffix}"), source)
   if not cached_data:
     return []
   try:
