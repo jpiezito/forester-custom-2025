@@ -16,6 +16,9 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+# The frozen checkout vendors opendbc separately. Resolve it locally without
+# requiring an installed external opendbc package or upstream network access.
+sys.path.insert(0, str(ROOT / "opendbc_repo"))
 SOURCE_ONNX = ROOT / "integration/2025dm/models/dmonitoring_model.onnx"
 COMPILED = ROOT / "integration/2025dm/compiled/dmonitoring_model_2025_tizi_tinygrad.pkl"
 REPORT = ROOT / "integration/2025dm/compiled/forester_2025_qcom_smoke.json"
