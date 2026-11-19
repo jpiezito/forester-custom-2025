@@ -1,0 +1,58 @@
+name: TIZI AGNOS 19.9 - verify legacy DM adapter and Subaru source
+
+on:
+  push:
+    branches: [forester-2026-agnos19-working]
+    paths:
+      - 'integration/**'
+      - 'opendbc_repo/opendbc/car/subaru/**'
+      - 'opendbc_repo/opendbc/sunnypilot/car/subaru/**'
+      - 'openpilot/cereal/log.capnp'
+      - '.github/workflows/forester-2026-agnos19-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration-contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Verify source matches installed AGNOS and model
+        run: |
+          set -euo pipefail
+          grep -q 'AGNOS_VERSION="19.9"' launch_env.sh
+          test -s integration/2025dm/helpers.py
+          test -s integration/2025dm/dmonitoringd.py
+          test -s integration/2025dm/dmonitoringmodeld.py
+          test -s integration/mpurnell1-subaru/carcontroller.py
+          test -s integration/mpurnell1-subaru/stop_and_go.py
+          test -s openpilot/selfdrive/monitoring/policy.py
+          test -s openpilot/cereal/log.capnp
+
+      - name: Parse historical Python source and 2026 DM mapping
+        run: |
+          python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          for root in ("integration/2025dm", "integration/mpurnell1-subaru", "integration/tests"):
+            for f in Path(root).rglob("*.py"):
+              ast.parse(f.read_text(), filename=str(f))
+          print("Python AST parse PASS")
+          PY
+
+      - name: Run Subaru and driver-monitoring adapter regression tests
+        run: python3 -m unittest discover -s integration/tests -p 'test_*.py' -v
+
+      - name: Print explicit limitations
+        run: |
+          echo 'PASS means source contracts only, not camera/model validation, onroad testing, or installable prebuilt.'
+          echo 'The 2026 policy is still active; the 2025 adapter is isolated until model and event compatibility pass.'
