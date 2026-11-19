@@ -2,6 +2,10 @@ name: Verify historical AGNOS 13.1 TIZI image availability
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-historical-agnos13-tizi.yml'
 
 permissions:
   contents: read
