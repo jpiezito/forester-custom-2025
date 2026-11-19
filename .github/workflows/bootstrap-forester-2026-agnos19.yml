@@ -96,7 +96,13 @@ jobs:
             'is not replaced yet; 2026 cereal schemas, alerts, and lockout enforcement' \
             'must be adapted and tested before this is installable.' \
             > working/integration/README.txt
-          python3 -m compileall -q working/integration/2025dm working/integration/mpurnell1-subaru
+          PYTHONDONTWRITEBYTECODE=1 python3 - <<'PY'
+          import ast
+          from pathlib import Path
+          for file in Path('working/integration').rglob('*.py'):
+              ast.parse(file.read_text(), filename=str(file))
+          print('Source syntax validation passed')
+          PY
           grep -q 'AGNOS_VERSION="19.9"' working/launch_env.sh
 
       - name: Enforce no installable claims and guard against oversized files
