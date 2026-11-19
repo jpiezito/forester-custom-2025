@@ -15,6 +15,9 @@ import posixpath
 import tarfile
 
 MODEL_SHA256 = {
+  # Source-only network: verified 2025 ONNX, not yet compiled for TIZI/AGNOS19.
+  "integration/2025dm/models/dmonitoring_model.onnx":
+      "50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb",
   "forester_models/driving_space_lab_2_july_26_2025_tinygrad.pkl":
       "385faef1e43537bb39fc7d880ebd469747841968b280e3cbb1a728edf64e624e",
   "forester_models/driving_space_lab_3_august_08_2025_tinygrad.pkl":
@@ -98,6 +101,12 @@ def verify_archive(archive_path: Path) -> None:
             manifest.get("historical_2025_monitoring_port_active") is not False or
             manifest.get("verified_onroad") is not False):
           raise ValueError("Wrong or unexpectedly activated Forester prebuilt manifest")
+        historical = manifest.get("original_2025_dm_model", {})
+        if (historical.get("path") != "integration/2025dm/models/dmonitoring_model.onnx" or
+            historical.get("sha256") != MODEL_SHA256["integration/2025dm/models/dmonitoring_model.onnx"] or
+            historical.get("size_bytes") != 7196502 or
+            historical.get("compiled_for_tizi") is not False):
+          raise ValueError("Original 2025 monitoring model provenance/compilation status mismatch")
         for name, path_model in (("SL2", "forester_models/driving_space_lab_2_july_26_2025_tinygrad.pkl"),
                                  ("SL3", "forester_models/driving_space_lab_3_august_08_2025_tinygrad.pkl")):
           item = manifest.get("required_models", {}).get(name, {})
