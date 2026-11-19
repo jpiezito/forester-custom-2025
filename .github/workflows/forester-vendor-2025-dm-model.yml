@@ -1,0 +1,72 @@
+name: Vendor verified original 2025.002.000 driver monitoring ONNX
+
+on:
+  push:
+    branches: [forester-2026-agnos19-working]
+    paths:
+      - '.github/workflows/forester-vendor-2025-dm-model.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forester-2025-dm-model-archive
+  cancel-in-progress: false
+
+jobs:
+  vendor-historical-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout private working branch
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          path: working
+          persist-credentials: true
+          lfs: false
+
+      - name: Checkout exact tagged 2025 Sunnypilot source
+        uses: actions/checkout@v4
+        with:
+          repository: sunnypilot/sunnypilot
+          ref: v2025.002.000
+          path: historical
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Retrieve only the 2025 original driver-monitoring ONNX
+        shell: bash
+        run: |
+          set -euo pipefail
+          git lfs version
+          cd historical
+          git lfs pull --include='selfdrive/modeld/models/dmonitoring_model.onnx' --exclude='*'
+          test "$(stat -c %s selfdrive/modeld/models/dmonitoring_model.onnx)" = 7196502
+          echo '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb  selfdrive/modeld/models/dmonitoring_model.onnx' | sha256sum -c -
+
+      - name: Archive verified historical model in privately owned source
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p working/integration/2025dm/models
+          cp historical/selfdrive/modeld/models/dmonitoring_model.onnx working/integration/2025dm/models/dmonitoring_model.onnx
+          echo '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb  integration/2025dm/models/dmonitoring_model.onnx' | (cd working && sha256sum -c -)
+          cd working
+          # A binary under 100MB can be stored directly; a pointer is not sufficient.
+          git add -f integration/2025dm/models/dmonitoring_model.onnx
+          if git show :integration/2025dm/models/dmonitoring_model.onnx | head -c 32 | grep -q 'version https://git-lfs'; then
+            echo '::error::Model was staged as LFS pointer, not owned binary'
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git diff --cached --quiet; then
+            echo '2025 model already archived'
+          else
+            git commit -m 'Archive SHA256-verified 2025.002.000 7.2MB driver-monitoring ONNX'
+            git push origin HEAD:refs/heads/forester-2026-agnos19-working
+          fi
+          echo 'Source model archived; compiled TIZI runtime integration is a separate step.'
