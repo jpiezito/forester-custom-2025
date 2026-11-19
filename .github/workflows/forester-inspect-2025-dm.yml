@@ -1,0 +1,56 @@
+name: Inspect original 2025.002.000 driver monitoring neural input/output contract
+
+on:
+  push:
+    branches: [forester-2026-agnos19-working]
+    paths:
+      - '.github/workflows/forester-inspect-2025-dm.yml'
+      - 'tools/forester/inspect_2025_dm_model.py'
+      - 'integration/2025dm/models/dmonitoring_model.onnx'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-original-2025-neural-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          lfs: false
+          submodules: false
+
+      - name: Install pinned ONNX reader (offline-device runtime unchanged)
+        run: python3 -m pip install --user 'onnx==1.17.0'
+
+      - name: Verify original model and export its exact tensor contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s integration/2025dm/models/dmonitoring_model.onnx
+          echo '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb  integration/2025dm/models/dmonitoring_model.onnx' | sha256sum -c -
+          python3 tools/forester/inspect_2025_dm_model.py \
+            --onnx integration/2025dm/models/dmonitoring_model.onnx \
+            --output "$RUNNER_TEMP/forester-2025-dm-onnx-contract.json"
+          test -s "$RUNNER_TEMP/forester-2025-dm-onnx-contract.json"
+          python3 - "$RUNNER_TEMP/forester-2025-dm-onnx-contract.json" <<'PY'
+          import json
+          import sys
+          d = json.load(open(sys.argv[1]))
+          assert d["original_ctypes_runner_expected_floats"] == 596
+          assert d["original_ctypes_runner_requires_ready_probabilities"] is True
+          assert d["compiled_qcom_tizi_runner_available"] is False
+          assert len(d["model_inputs"]) >= 1 and len(d["model_outputs"]) >= 1
+          print("Pinned 2025 neural model contract inspection PASS; no activation or compilation performed")
+          PY
+
+      - name: Save neural tensor contract for TIZI conversion engineering
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forester-2025-Original-DM-Neural-Contract
+          path: ${{ runner.temp }}/forester-2025-dm-onnx-contract.json
+          retention-days: 90
+          if-no-files-found: error
