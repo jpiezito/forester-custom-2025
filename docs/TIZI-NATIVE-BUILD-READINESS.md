@@ -8,6 +8,9 @@ Status: **not installable**. This is a preparation checklist, not a device flash
 - Hosted ARM64 output must never be labeled as native TIZI.
 
 ## Native runner prerequisites
+
+The user can connect from Windows by SSH to their Comma 3X. A non-invasive identification procedure is documented in `docs/TIZI-WINDOWS-SSH-PREFLIGHT.md`; the frozen branch now also contains `tools/frozen/probe_tizi_readonly.sh`. Neither SSH access nor seeing the Sunnypilot staging version verifies the underlying AGNOS version.
+
 The `.github/workflows/device-c3x-frozen-build.yml` workflow on **main** requires a **self-hosted runner with the label `tizi`**, on real Comma 3X hardware. It runs `tools/frozen/check_tizi_target.py`, which fails unless all of these are true:
 - CPU architecture is `aarch64`.
 - Both `/TICI` and `/AGNOS` are present.
@@ -21,7 +24,7 @@ Do not register the daily-use Forester device as a runner, change AGNOS, install
 ## Work to finish before device access
 1. Identify and checksum-verify a historical AGNOS 13.1 TIZI image and its original build dependencies; keep the archive private.
 2. Validate the native toolchain and device resource requirements without assuming a generic hosted ARM64 VM is equivalent to TIZI.
-3. Verify the workflow actually builds **Panda H7 firmware**, not only the Panda `libsafety.so` test library. The current workflow compiles `libsafety.so` but does not independently assert the H7 firmware output.
+3. **Implemented, awaiting native execution:** the workflow now explicitly builds and checks both `panda_h7.bin.signed` and `bootstub.panda_h7.bin` and separately compiles `libsafety.so`; no successful hardware run is recorded yet.
 4. Confirm the historical Subaru Stop-and-Go safety tests execute against the frozen source and that EPS handback and driver-monitoring/Qt assets survive staging.
 5. Design and verify a private authenticated transfer method and rollback procedure; a public Sunnypilot install URL is not a private repository installation method.
 6. Run the workflow on an authorized native TIZI/AGNOS 13.1 runner; check all artifacts and SHA256; keep any release private and draft.
