@@ -1,13 +1,15 @@
 {
-  "status": "2026-staging-import-pending-not-installable",
+  "status": "2026-release-tizi-import-pending-not-installable",
   "device": "tizi",
-  "agnos": "19.9",
+  "agnos": "18.4 upstream release requirement; 19.9 target needs validation",
   "base": {
     "repository": "sunnypilot/sunnypilot",
-    "ref": "f94831f5532925f9db3319e9a978cc08c09b65b1",
-    "source_directory": "repository root (openpilot/ Python package is nested)",
-    "version": "2026.003.000",
-    "branch": "staging"
+    "ref": "6a17f75c6bcb67c85f252a1acc342d94d5b8a4d2",
+    "branch": "release-tizi",
+    "channel": "release",
+    "source_directory": "repository root",
+    "upstream_required_agnos": "18.4",
+    "user_device_agnos": "19.9"
   },
   "driver_monitoring": {
     "repository": "sunnypilot/sunnypilot",
@@ -24,7 +26,7 @@
       "selfdrive/monitoring/helpers.py",
       "selfdrive/modeld/dmonitoringmodeld.py"
     ],
-    "integration_note": "Replace 2026 driver-monitoring policy and model with 2025.002.000 behavior, retaining 2026-compatible schema adapters and original alert/lockout enforcement. Do not run two driver-monitoring policies simultaneously.",
+    "integration_note": "Release-tizi also uses a newer monitoring policy.py. Replace its policy behavior with tagged 2025.002.000 driver monitoring through schema adapters without bypassing alerts or lockouts; verify before removal.",
     "replacement_plan": {
       "remove_after_adapter_tests": [
         "openpilot/selfdrive/monitoring/policy.py (2026 implementation; replace, do not leave live)",
@@ -64,6 +66,7 @@
   "distinct_from": [
     "forester-frozen-candidate",
     "forester-agnos19-compat-experiment",
+    "forester-2026-tizi-staging-integration",
     "MICI"
   ]
 }
