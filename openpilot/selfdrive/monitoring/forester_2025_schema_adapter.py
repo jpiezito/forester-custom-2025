@@ -45,6 +45,14 @@ def translate_legacy_2025(dm, events: Collection[str]) -> dict:
   if level == 3 and dm.awareness > 0:
     raise ValueError("2025 terminal alert without zero awareness")
   active = bool(dm.active_monitoring_mode)
+  # The shared transport selects the UI warning label via activePolicy.
+  # During an alert, carry the ORIGINAL 2025 event's distracted/unresponsive
+  # classification exactly, instead of letting 2026 infer it from policy mode.
+  legacy_distracted = any(x.endswith("Distracted") for x in events)
+  legacy_unresponsive = any(x.endswith("Unresponsive") for x in events)
+  if legacy_distracted and legacy_unresponsive:
+    raise ValueError("Contradictory original 2025 distracted/unresponsive alerts")
+  alert_transport_policy = 0 if legacy_unresponsive else (1 if legacy_distracted else (1 if active else 0))
   step = float(dm.step_change)
   pose_stats = dm.pose
   wheel_stats = dm.wheelpos_learner.filtered_stat
@@ -63,7 +71,7 @@ def translate_legacy_2025(dm, events: Collection[str]) -> dict:
     "alwaysOn": bool(dm.always_on),
     "alwaysOnLockout": always_on_lockout,
     "alertLevel": level,
-    "activePolicy": 1 if active else 0,  # 2026: vision=1, wheeltouch=0
+    "activePolicy": alert_transport_policy,  # transport labels the ORIGINAL 2025 warning type
     "isRHD": bool(dm.wheel_on_right),
     "rhdCalibration": {
       "calibratedPercent": _percent(wheel_stats.n / max(1, dm.settings._WHEELPOS_FILTER_MIN_COUNT)),
