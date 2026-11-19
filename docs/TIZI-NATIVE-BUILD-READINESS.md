@@ -11,6 +11,19 @@ Status: **not installable**. This is a preparation checklist, not a device flash
 
 The owner successfully connected to the Comma 3X over SSH from Windows and read `/VERSION`: **AGNOS 19.9**. This is the OS version, distinct from Sunnypilot staging `2026.003.000` (`f94831f`). The frozen native gate requires AGNOS 13.1, so it will reject this device as currently configured. Do not flash to 13.1 before historical image availability, hash verification, TIZI compatibility and recovery are proven. The user is willing to change the device installation when ready.
 
+## Live SSH hardware diagnostics (owner-confirmed, 2026-11-18)
+
+Read-only commands executed on the Comma 3X by its owner produced:
+
+- `uname -m` → `aarch64`
+- device-tree model → `comma tizi`
+- `command -v scons` → `/usr/local/venv/bin/scons`
+- `command -v arm-none-eabi-gcc` → `/usr/local/venv/bin/arm-none-eabi-gcc`
+- `df -h /data` → 89G total, 12G used, 73G available, 14% utilized
+- OS from earlier SSH check → AGNOS 19.9
+
+This confirms real TIZI hardware and two native build tools, **not** the historical 13.1 runtime. The existing `check_tizi_target.py` deliberately rejects AGNOS 19.9; do not weaken the strict production/native-release gate. If testing compilation on AGNOS 19.9, use a distinctly labeled **experimental, nonrelease** path in an independent working directory, without overwriting /data/openpilot or staging, and validate the ABI/runtime separately.
+
 ## Native runner prerequisites
 
 The user can connect from Windows by SSH to their Comma 3X. A non-invasive identification procedure is documented in `docs/TIZI-WINDOWS-SSH-PREFLIGHT.md`; the frozen branch now also contains `tools/frozen/probe_tizi_readonly.sh`. Neither SSH access nor seeing the Sunnypilot staging version verifies the underlying AGNOS version.
