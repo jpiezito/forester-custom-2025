@@ -1,0 +1,138 @@
+name: Forester TIZI - original 2025 driver monitoring ONLY (hardware-gated)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forester-tizi-2025dm-exclusive
+  cancel-in-progress: false
+
+jobs:
+  build-original-2025-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout exclusive original-2025 monitoring branch
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2025-dm-exclusive
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Require AGNOS 19.9 and no 2026 monitoring policy or classifier
+        run: |
+          set -euo pipefail
+          test -f prebuilt
+          grep -q 'AGNOS_VERSION="19.9"' launch_env.sh
+          python3 tools/forester/verify_2025_only_dm.py
+          test ! -e openpilot/selfdrive/monitoring/policy.py
+          test ! -e openpilot/selfdrive/monitoring/test_monitoring.py
+          test ! -e openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl
+          python3 -m unittest \
+            integration.tests.test_forester_2025_only_release \
+            integration.tests.test_legacy_dm_policy_port \
+            integration.tests.test_legacy_dm_adapter -v
+
+      - name: Retrieve previously VERIFIED original 2025 Qualcomm model from private repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p integration/2025dm/compiled
+          # Must have been compiled ON actual Comma 3X / TIZI Adreno QCOM and
+          # smoke-tested before any installation candidate is generated.
+          gh release download forester-original-2025-tizi-qcom-v1 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern 'dmonitoring_model_2025_tizi_tinygrad.pkl' \
+            --pattern 'forester_2025_qcom_smoke.json' \
+            --dir integration/2025dm/compiled
+          python3 tools/forester/verify_2025_only_dm.py --require-qcom-smoke
+
+      - name: Retrieve required privately archived Space Lab 2 and 3 binaries
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p forester_models
+          gh release download forester-required-spacelab-models-v1 \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern '*_tinygrad.pkl' \
+            --pattern 'SHA256SUMS' \
+            --dir forester_models
+          (cd forester_models && sha256sum --check SHA256SUMS)
+          test "$(find forester_models -name '*_tinygrad.pkl' -type f | wc -l)" -eq 2
+
+      - name: Validate native Qualcomm runtime and 2025 model entrypoints
+        run: |
+          set -euo pipefail
+          file openpilot/system/camerad/camerad | grep -q aarch64
+          file msgq_repo/msgq/ipc_pyx.so | grep -q aarch64
+          test -s openpilot/selfdrive/pandad/pandad
+          test -s panda/board/obj/panda_h7/main.bin
+          grep -q 'forester_2025_policy import DriverMonitoring' openpilot/selfdrive/monitoring/dmonitoringd.py
+          grep -q 'forester_2025_tizi_runtime import Original2025DMModelState' openpilot/selfdrive/modeld/dmonitoringmodeld.py
+          python3 tools/forester/verify_2025_only_dm.py --require-qcom-smoke
+
+      - name: Record exactly what is and is not validated
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+          source = json.loads(subprocess.check_output([
+            "python3", "tools/forester/verify_2025_only_dm.py", "--require-qcom-smoke"
+          ], text=True))
+          source.update({
+            "artifact_type": "Forester TIZI AGNOS19.9 2025DM-exclusive OFFROAD candidate",
+            "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+            "original_2025_policy_only": True,
+            "original_2025_neural_model_only": True,
+            "subaru_fault_handback_and_sng_source": True,
+            "mandatory_driving_models": ["SL2", "SL3"],
+            "camera_frame_pipeline_tested_on_vehicle": False,
+            "onroad_tested": False,
+            "allowed_for_driving": False
+          })
+          Path("FORESTER-2025-ONLY-BUILD.json").write_text(json.dumps(source, indent=2) + "\n")
+          PY
+
+      - name: Package original-2025-only Qualcomm candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          name=forester-tizi-agnos19.9-original-2025dm-offroad-candidate
+          tar --exclude='./.git' --exclude='./.github' \
+              --exclude='./integration/tests/__pycache__' \
+              -czf "$RUNNER_TEMP/$name.tar.gz" -C "$GITHUB_WORKSPACE" .
+          (
+            cd "$RUNNER_TEMP"
+            sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+            tar -tzf "$name.tar.gz" | grep -Fx './FORESTER-2025-ONLY-BUILD.json'
+            tar -tzf "$name.tar.gz" | grep -Fx './integration/2025dm/compiled/dmonitoring_model_2025_tizi_tinygrad.pkl'
+            tar -tzf "$name.tar.gz" | grep -Fx './forester_models/SHA256SUMS'
+            if tar -tzf "$name.tar.gz" | grep -Eq '^./openpilot/selfdrive/monitoring/policy\.py$|^./openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad\.pkl$'; then
+              echo '::error::2026 DM classifier or policy was packaged'
+              exit 1
+            fi
+          )
+          ls -lh "$RUNNER_TEMP/$name.tar.gz"
+
+      - name: Upload offroad candidate only after hardware QCOM validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forester-TIZI-Original-2025DM-Offroad-Candidate
+          path: |
+            ${{ runner.temp }}/forester-tizi-agnos19.9-original-2025dm-offroad-candidate.tar.gz
+            ${{ runner.temp }}/forester-tizi-agnos19.9-original-2025dm-offroad-candidate.tar.gz.sha256
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
