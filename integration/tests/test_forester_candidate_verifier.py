@@ -23,11 +23,13 @@ class CandidateVerifierTests(unittest.TestCase):
     self.temp = TemporaryDirectory()
     self.addCleanup(self.temp.cleanup)
     self.tarball = Path(self.temp.name) / "candidate.tar.gz"
+    self.original_dm = "integration/2025dm/models/dmonitoring_model.onnx"
     self.sl2 = "forester_models/driving_space_lab_2_july_26_2025_tinygrad.pkl"
     self.sl3 = "forester_models/driving_space_lab_3_august_08_2025_tinygrad.pkl"
     self.native_path = "openpilot/system/camerad/camerad"
     self.synthetic_elf = b"\x7fELF\x02\x01" + (b"\0" * 12) + b"\xb7\x00" + b"fake payload"
-    self.models = {self.sl2: b"synthetic SL2 payload", self.sl3: b"synthetic SL3 payload"}
+    self.models = {self.sl2: b"synthetic SL2 payload", self.sl3: b"synthetic SL3 payload",
+                   self.original_dm: b"synthetic 2025 original DM network"}
     self.hashes = {name: hashlib.sha256(data).hexdigest() for name, data in self.models.items()}
     manifest = {
       "type": "forester-tizi-prebuilt-candidate",
@@ -35,6 +37,10 @@ class CandidateVerifierTests(unittest.TestCase):
       "agnos_version": "19.9",
       "historical_2025_monitoring_port_active": False,
       "verified_onroad": False,
+      "original_2025_dm_model": {
+        "path": self.original_dm, "sha256": self.hashes[self.original_dm],
+        "size_bytes": 7196502, "compiled_for_tizi": False,
+      },
       "required_models": {
         "SL2": {"file_name": Path(self.sl2).name, "sha256": self.hashes[self.sl2]},
         "SL3": {"file_name": Path(self.sl3).name, "sha256": self.hashes[self.sl3]},
@@ -77,6 +83,20 @@ class CandidateVerifierTests(unittest.TestCase):
     self.files[self.sl2] = b"tampered compiled model"
     self.make_archive()
     with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+      verifier.verify_archive(self.tarball)
+
+  def test_wrong_original_driver_monitoring_model_sha_fails(self):
+    self.files[self.original_dm] = b"not the original 2025 model"
+    self.make_archive()
+    with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+      verifier.verify_archive(self.tarball)
+
+  def test_unverified_claim_of_compiled_2025_dm_model_fails(self):
+    obj = json.loads(self.files["FORESTER-BUILD-MANIFEST.json"])
+    obj["original_2025_dm_model"]["compiled_for_tizi"] = True
+    self.files["FORESTER-BUILD-MANIFEST.json"] = json.dumps(obj).encode()
+    self.make_archive()
+    with self.assertRaisesRegex(ValueError, "compilation status mismatch"):
       verifier.verify_archive(self.tarball)
 
   def test_wrong_cpu_architecture_fails(self):
