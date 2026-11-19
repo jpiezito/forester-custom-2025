@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
-ADAPTER = ROOT / "integration/2025dm/schema_adapter.py"
+ADAPTER = ROOT / "openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py"
 spec = importlib.util.spec_from_file_location("legacy_dm_adapter", ADAPTER)
 assert spec and spec.loader
 legacy = importlib.util.module_from_spec(spec)
@@ -65,6 +65,29 @@ class LegacyDMAdapterTests(unittest.TestCase):
     dm.always_on = True
     dm.awareness = 0.2
     self.assertTrue(legacy.translate_legacy_2025(dm, ['tooDistracted'])['alwaysOnLockout'])
+
+  def test_2026_force_deceleration_tracks_continuous_red_alert_only(self):
+    dm = mock_dm()
+    dm.awareness = 0.0
+    # 2025 terminal_time is cumulative; earlier unrelated red episodes
+    # must not automatically trigger 2026 force-deceleration on a new alert.
+    dm.terminal_time = int(30 / dm.settings._DT_DMON)
+    dm.forester_red_streak_frames = 1
+    p = legacy.translate_legacy_2025(dm, ["driverDistracted"])
+    self.assertFalse(p["noResponseForceDecel"])
+    dm.forester_red_streak_frames = int(5 / dm.settings._DT_DMON)
+    p = legacy.translate_legacy_2025(dm, ["driverDistracted"])
+    self.assertTrue(p["noResponseForceDecel"])
+    # The red warning itself and original lockout rules are unaffected.
+    self.assertEqual(p["alertLevel"], 3)
+    self.assertFalse(p["lockout"])
+    dm.forester_red_streak_frames = 0
+    self.assertFalse(legacy.translate_legacy_2025(dm, [])["noResponseForceDecel"])
+
+  def test_reference_and_active_adapters_cannot_diverge(self):
+    reference = (ROOT / "integration/2025dm/schema_adapter.py").read_bytes()
+    active = ADAPTER.read_bytes()
+    self.assertEqual(reference, active)
 
   def test_unknown_events_raise_rather_than_silently_drop(self):
     with self.assertRaises(ValueError):
