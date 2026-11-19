@@ -24,7 +24,25 @@
       "selfdrive/monitoring/helpers.py",
       "selfdrive/modeld/dmonitoringmodeld.py"
     ],
-    "integration_note": "2026 uses selfdrive/monitoring/policy.py and new DriverMonitoringState capnp fields; port behavior with verified schema adapters rather than replace files."
+    "integration_note": "Replace 2026 driver-monitoring policy and model with 2025.002.000 behavior, retaining 2026-compatible schema adapters and original alert/lockout enforcement. Do not run two driver-monitoring policies simultaneously.",
+    "replacement_plan": {
+      "remove_after_adapter_tests": [
+        "openpilot/selfdrive/monitoring/policy.py (2026 implementation; replace, do not leave live)",
+        "2026 driver-monitoring runtime/model selection (replace when 2025 model is functional)"
+      ],
+      "retain": [
+        "functional driver attention monitoring",
+        "visible and audible distraction alerts",
+        "lockouts and steering safety",
+        "2026 cereal/schema adapter as required for 2025 policy"
+      ],
+      "validation": [
+        "2025 attention and distraction thresholds match tagged source",
+        "alert and lockout events delivered in 2026 schema",
+        "camera and model initialize on TIZI AGNOS 19.9",
+        "failure of monitoring does not silently bypass safety"
+      ]
+    }
   },
   "subaru": {
     "repository": "mpurnell1/opendbc",
