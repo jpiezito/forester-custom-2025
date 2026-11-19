@@ -7,6 +7,10 @@ Status: **not installable**. This is a preparation checklist, not a device flash
 - Owned frozen source and pinned dependency archives are private.
 - Hosted ARM64 output must never be labeled as native TIZI.
 
+## Verified device OS observation (2026-11-18)
+
+The owner successfully connected to the Comma 3X over SSH from Windows and read `/VERSION`: **AGNOS 19.9**. This is the OS version, distinct from Sunnypilot staging `2026.003.000` (`f94831f`). The frozen native gate requires AGNOS 13.1, so it will reject this device as currently configured. Do not flash to 13.1 before historical image availability, hash verification, TIZI compatibility and recovery are proven. The user is willing to change the device installation when ready.
+
 ## Native runner prerequisites
 
 The user can connect from Windows by SSH to their Comma 3X. A non-invasive identification procedure is documented in `docs/TIZI-WINDOWS-SSH-PREFLIGHT.md`; the frozen branch now also contains `tools/frozen/probe_tizi_readonly.sh`. Neither SSH access nor seeing the Sunnypilot staging version verifies the underlying AGNOS version.
