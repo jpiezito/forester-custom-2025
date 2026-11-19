@@ -1,0 +1,168 @@
+name: Package Forester TIZI AGNOS 19.9 prebuilt candidate
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/forester-tizi-prebuilt-candidate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forester-tizi-agnos19-prebuilt-candidate
+  cancel-in-progress: false
+
+jobs:
+  package-verified-tizi-runtime:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout private AGNOS 19.9 working prebuilt
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Verify exact operating system and existing Qualcomm prebuilt
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f prebuilt
+          grep -q 'AGNOS_VERSION="19.9"' launch_env.sh
+          test -s openpilot/system/camerad/camerad
+          test -s openpilot/selfdrive/pandad/pandad
+          test -s msgq_repo/msgq/ipc_pyx.so
+          test -s openpilot/common/libparams_c.so
+          test -s openpilot/selfdrive/modeld/models/driving_tinygrad.pkl
+          test -s openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl
+          test -s panda/board/obj/panda_h7/main.bin
+          test -s openpilot/sunnypilot/models/forester_catalog.py
+          test -s openpilot/sunnypilot/models/forester_preload.py
+          test -s tools/forester/install_space_lab_models.py
+          python3 - <<'PY'
+          import subprocess
+          expected = {
+            "openpilot/system/camerad/camerad": "60370f17ec7b79c88523144ea799ee27f15a5ba1",
+            "openpilot/selfdrive/pandad/pandad": "be19ef09ecdda7a28f7291ab32a880f732ac37b4",
+            "msgq_repo/msgq/ipc_pyx.so": "cbfa8f987377ee19b06f81af82fe0f33be8a8ca8",
+            "openpilot/common/libparams_c.so": "1e86d93c6720efe502251acc82e30fecf627b424",
+            "openpilot/selfdrive/modeld/models/driving_tinygrad.pkl": "0f2fd8cd5b6110a97e3432d012750c79760f83c7",
+            "openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl": "3744361a13227e94f7bffcffdef2384025ad5820",
+            "panda/board/obj/panda_h7/main.bin": "d19ca809e824773af55acff7f8bc717ff340a9bc",
+            "prebuilt": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+          }
+          for path, expected_sha in expected.items():
+            actual = subprocess.check_output(["git", "hash-object", "--", path], text=True).strip()
+            if actual != expected_sha:
+              raise ValueError(f"Qualcomm prebuilt has changed unexpectedly: {path}, {actual}")
+            print(f"UPSTREAM BINARY MATCH: {path}")
+          PY
+          file openpilot/system/camerad/camerad
+          file msgq_repo/msgq/ipc_pyx.so
+          file openpilot/common/libparams_c.so
+          file openpilot/selfdrive/pandad/pandad
+          file openpilot/system/camerad/camerad | grep -q 'aarch64'
+          file msgq_repo/msgq/ipc_pyx.so | grep -q 'aarch64'
+          # The original v2025.002.000 policy has NOT yet passed a TIZI camera
+          # integration test. Do not accidentally enable it in this package.
+          grep -q 'from openpilot.selfdrive.monitoring.policy import DriverMonitoring' openpilot/selfdrive/monitoring/dmonitoringd.py
+
+      - name: Run offline source and model catalog checks
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s integration/tests -p 'test_*.py' -v
+
+      - name: Validate required SL2 and SL3 QCOM tinygrad URLs and SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p forester_models
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          catalog = json.loads(Path("openpilot/sunnypilot/models/forester_pinned_qcom_v25.json").read_text())
+          models = {x["short_name"]: x for x in catalog["bundles"]}
+          checks = {
+            "SL2": "385faef1e43537bb39fc7d880ebd469747841968b280e3cbb1a728edf64e624e",
+            "SL3": "19fb4cb7238bb98c5262c71f62b968cac34b4bc7632c4502d027ecf6511b3711",
+          }
+          downloads, sums = [], []
+          for short_name, sha in checks.items():
+            entry = models[short_name]
+            assert entry["is_big"] is False and entry["runner"] == "tinygrad"
+            assert entry["minimum_selector_version"] == "21"
+            artifact = entry["models"][0]["artifact"]
+            file_name = artifact["file_name"]
+            url = artifact["download_uri"]["url"]
+            assert Path(file_name).name == file_name and file_name.endswith("_tinygrad.pkl")
+            assert urlsplit(url).scheme == "https" and urlsplit(url).hostname == "huggingface.co"
+            assert artifact["download_uri"]["sha256"] == sha
+            downloads.append(f"{file_name}\t{url}\t{sha}\n")
+            sums.append(f"{sha}  {file_name}\n")
+          Path("sl-model-downloads.tsv").write_text("".join(downloads))
+          Path("forester_models/SHA256SUMS").write_text("".join(sums))
+          PY
+
+      - name: Download and SHA-256 verify both required Space Lab binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r filename url sha; do
+            echo "Downloading required Forester model: $filename"
+            curl --fail --location --retry 5 --retry-delay 10 \
+              --connect-timeout 45 --speed-time 240 --speed-limit 1024 \
+              --output "forester_models/$filename" "$url"
+            printf '%s  %s\n' "$sha" "forester_models/$filename" | sha256sum --check
+          done < sl-model-downloads.tsv
+          (cd forester_models && sha256sum --check SHA256SUMS)
+          test "$(find forester_models -name '*_tinygrad.pkl' -type f | wc -l)" -eq 2
+
+      - name: Mark this as a candidate, not the completed 2025 DM integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "Forester Comma 3X (TIZI) AGNOS 19.9 prebuilt CANDIDATE"
+            echo "Source commit: $(git rev-parse HEAD)"
+            echo "Base precompiled Qualcomm runtime: sunnypilot f94831f5532925f9db3319e9a978cc08c09b65b1"
+            echo "Driver monitoring currently ACTIVE: 2026 original (v2025.002.000 port inactive)"
+            echo "Original 2025 driver monitoring is included as experimental source reference, not engaged."
+            echo "Required driving models: SL2 and SL3, SHA256 verified and bundled in forester_models/"
+            echo "To copy verified Space Lab files on an offroad device, from the unpacked checkout:"
+            echo "  python3 tools/forester/install_space_lab_models.py"
+            echo "This copies only model files into the device model cache; it does not select or activate one."
+            echo "Not yet onroad or hardware-tested; do not use as a replacement for a working in-vehicle setup."
+          } > FORESTER-PREBUILT-STATUS.txt
+
+      - name: Create complete install-candidate tarball without compiler or external submodule fetching
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="forester-tizi-agnos19.9-prebuilt-candidate"
+          tar --exclude='./.git' --exclude='./.github' \
+              --exclude='./sl-model-downloads.tsv' \
+              --exclude='./integration/tests/__pycache__' \
+              -czf "$RUNNER_TEMP/${name}.tar.gz" -C "$GITHUB_WORKSPACE" .
+          cd "$RUNNER_TEMP"
+          sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256"
+          tar -tzf "${name}.tar.gz" | grep -Fq './prebuilt'
+          tar -tzf "${name}.tar.gz" | grep -Fq './FORESTER-PREBUILT-STATUS.txt'
+          tar -tzf "${name}.tar.gz" | grep -Fq './forester_models/SHA256SUMS'
+          ls -lh "${name}.tar.gz" "${name}.tar.gz.sha256"
+
+      - name: Upload downloadable TIZI candidate and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forester-TIZI-AGNOS19-prebuilt-candidate
+          path: |
+            ${{ runner.temp }}/forester-tizi-agnos19.9-prebuilt-candidate.tar.gz
+            ${{ runner.temp }}/forester-tizi-agnos19.9-prebuilt-candidate.tar.gz.sha256
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
