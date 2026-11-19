@@ -1,0 +1,94 @@
+name: Import pinned 2026 Sunnypilot staging into private TIZI integration branch
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bootstrap-forester-2026-staging.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forester-2026-staging-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  import-upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout approved private integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2026-tizi-staging-integration
+          path: target
+          persist-credentials: true
+
+      - name: Checkout exact staging revision currently on user's Comma 3X
+        uses: actions/checkout@v4
+        with:
+          repository: sunnypilot/sunnypilot
+          ref: f94831f
+          path: staging
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Verify source identity, hardware OS, and destination
+        run: |
+          set -euo pipefail
+          test "$(git -C target branch --show-current)" = forester-2026-tizi-staging-integration
+          UPSTREAM_SHA="$(git -C staging rev-parse HEAD)"
+          case "$UPSTREAM_SHA" in f94831f*) ;; *) echo "::error::Wrong upstream staging revision: $UPSTREAM_SHA"; exit 1;; esac
+          grep -q 'AGNOS_VERSION="19.9"' staging/launch_env.sh
+          test -s staging/openpilot/selfdrive/monitoring/dmonitoringd.py
+          test -s staging/openpilot/selfdrive/monitoring/policy.py
+          test -s staging/pyproject.toml
+          test -s target/docs/FORESTER-2026-TIZI-PINNED-INTEGRATION.json
+          echo "Exact upstream staging source: $UPSTREAM_SHA"
+
+      - name: Import clean staging baseline, retaining private integration manifest
+        run: |
+          set -euo pipefail
+          # This operates only on the separate 2026 branch checkout, not on
+          # the user's Comma 3X, the 2025 frozen branch, or the MICI port.
+          rsync -a --delete \
+            --exclude='/.git/' \
+            --exclude='/.github/' \
+            --exclude='/docs/FORESTER-2026-TIZI-PINNED-INTEGRATION.json' \
+            staging/ target/
+          test -s target/docs/FORESTER-2026-TIZI-PINNED-INTEGRATION.json
+          test -s target/openpilot/selfdrive/monitoring/policy.py
+          test -s target/openpilot/selfdrive/monitoring/dmonitoringd.py
+          grep -q 'AGNOS_VERSION="19.9"' target/launch_env.sh
+          echo 'Imported pristine 2026 staging base. The 2025 DM / Subaru port has NOT been applied.'
+
+      - name: Check for oversized tracked binaries before private push
+        run: |
+          set -euo pipefail
+          cd target
+          git add -A
+          oversized="$(git diff --cached --name-only --diff-filter=ACM | while IFS= read -r p; do
+            if [ -f "$p" ] && [ "$(stat -c %s "$p")" -ge 90000000 ]; then echo "$p"; fi
+          done)"
+          if [ -n "$oversized" ]; then
+            printf '::error::Oversized binaries require verified LFS ownership: %s\n' "$oversized"
+            exit 1
+          fi
+
+      - name: Commit pinned 2026 staging base only to private integration branch
+        run: |
+          set -euo pipefail
+          cd target
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          UPSTREAM_SHA="$(git -C ../staging rev-parse HEAD)"
+          if git diff --cached --quiet; then
+            echo 'Private integration branch already has the identical staging source'
+          else
+            git commit -m "Import pinned Sunnypilot 2026 staging $UPSTREAM_SHA for TIZI integration"
+            git push origin HEAD:refs/heads/forester-2026-tizi-staging-integration
+          fi
+          echo 'Source import only. Not an installable or validated fork.'
