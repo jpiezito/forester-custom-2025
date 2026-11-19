@@ -26,6 +26,7 @@ class ForesterQcomCompilerContractTests(unittest.TestCase):
       'AGNOS_VERSION="19.9"',
       '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb',
       'JIT_BATCH_SIZE=0',
+      'IMAGE=0 FLOAT16=0',
       'OPENPILOT_HACKS=1',
       '--benchmark-runs 1',
     ):
