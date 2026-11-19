@@ -1,0 +1,99 @@
+name: Preserve required Space Lab 2 and Space Lab 3 compiled driving models
+
+on:
+  push:
+    branches: [forester-2026-agnos19-working]
+    paths:
+      - '.github/workflows/forester-archive-space-lab-models.yml'
+      - 'openpilot/sunnypilot/models/forester_pinned_qcom_v25.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forester-required-space-lab-model-archive
+  cancel-in-progress: false
+
+jobs:
+  archive-required-qcom-models:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout private Forester working branch
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Resolve exactly the two required official compiled model artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p archive-space-lab
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          catalog = json.loads(Path("openpilot/sunnypilot/models/forester_pinned_qcom_v25.json").read_text())
+          models = {b["short_name"]: b for b in catalog["bundles"]}
+          checks = {
+            "SL2": "385faef1e43537bb39fc7d880ebd469747841968b280e3cbb1a728edf64e624e",
+            "SL3": "19fb4cb7238bb98c5262c71f62b968cac34b4bc7632c4502d027ecf6511b3711",
+          }
+          rows = []
+          for name, sha in checks.items():
+            item = models[name]
+            assert item["is_big"] is False and item["runner"] == "tinygrad"
+            artifact = item["models"][0]["artifact"]
+            assert artifact["download_uri"]["sha256"] == sha
+            filename = artifact["file_name"]
+            url = artifact["download_uri"]["url"]
+            assert filename.endswith("_tinygrad.pkl") and url.startswith("https://huggingface.co/")
+            rows.append((filename, url, sha))
+          Path("space-lab-models.tsv").write_text("".join("\t".join(row) + "\n" for row in rows))
+          Path("archive-space-lab/SHA256SUMS").write_text(
+            "".join(sha + "  " + filename + "\n" for filename, _, sha in rows)
+          )
+          PY
+
+      - name: Download and verify complete models
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS=$'\t' read -r name url expected_sha; do
+            echo "Downloading required QCOM tinygrad model: $name"
+            curl -fL --retry 5 --retry-delay 8 --connect-timeout 40 \
+              --speed-limit 1024 --speed-time 240 \
+              --output "archive-space-lab/$name" "$url"
+            actual_sha="$(sha256sum "archive-space-lab/$name" | cut -d' ' -f1)"
+            if [[ "$actual_sha" != "$expected_sha" ]]; then
+              echo "::error::Model checksum mismatch for $name; refusing archive"
+              exit 1
+            fi
+            echo "Hash verified: $name"
+          done < space-lab-models.tsv
+          (cd archive-space-lab && sha256sum -c SHA256SUMS)
+
+      - name: Preserve binaries as assets of a private repository release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=forester-required-spacelab-models-v1
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Forester TIZI required Space Lab 2 + Space Lab 3 binaries" \
+              --notes "SHA256-verified private archive of Sunnypilot official QCOM compiled tinygrad models. Original 2026-10-13 build artifacts. These are driving models, not NNLC and not driver-monitoring models."
+          fi
+          gh release upload "$tag" archive-space-lab/*.pkl archive-space-lab/SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Private release archive completed. Model manager still uses its normal device download workflow until binary preloading is added to the TIZI prebuilt."
+
+      - name: Report archive
+        run: |
+          ls -lh archive-space-lab/*.pkl
+          echo 'Required Space Lab models have passed exact SHA256 validation and were uploaded as private release assets.'
