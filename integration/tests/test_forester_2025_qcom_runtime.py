@@ -84,7 +84,8 @@ class Original2025QcomRunnerContracts(unittest.TestCase):
         self.assertIn(token, SRC)
         # Same camera/warp plumbing in the pinned original 2026 model runner.
         self.assertTrue(
-          token in MODERN or token == 'self.run_model(output_buffers=self.outputs, **self.tensor_inputs)'
+          token.replace('"', "'") in MODERN or
+          token == 'self.run_model(output_buffers=self.outputs, **self.tensor_inputs)'
         )
 
   def test_experimental_qcom_runner_does_not_activate_or_publish(self):
