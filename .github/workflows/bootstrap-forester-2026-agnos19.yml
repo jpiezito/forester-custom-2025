@@ -75,6 +75,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C working branch --show-current)" = forester-2026-agnos19-working
+          # One-time bootstrap only. Never erase a customized, user-owned fork
+          # if this workflow is rerun after the initial source import.
+          if test -f working/openpilot/sunnypilot/models/forester_pinned_qcom_v25.json; then
+            echo 'Custom Forester source already exists; refusing to overwrite it.'
+            exit 0
+          fi
           rsync -a --delete \
             --exclude='/.git/' \
             --exclude='/.github/' \
