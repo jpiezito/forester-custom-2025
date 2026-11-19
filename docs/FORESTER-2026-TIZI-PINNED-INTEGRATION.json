@@ -1,7 +1,7 @@
 {
-  "status": "2026-release-tizi-import-pending-not-installable",
+  "status": "owner-device-agnos18.4-verified-release-source-import-and-2025-dm-port-pending",
   "device": "tizi",
-  "agnos": "18.4 upstream release requirement; 19.9 target needs validation",
+  "agnos": "18.4",
   "base": {
     "repository": "sunnypilot/sunnypilot",
     "ref": "6a17f75c6bcb67c85f252a1acc342d94d5b8a4d2",
@@ -9,7 +9,8 @@
     "channel": "release",
     "source_directory": "repository root",
     "upstream_required_agnos": "18.4",
-    "user_device_agnos": "19.9"
+    "user_device_agnos": "18.4 (owner confirmed after official release install)",
+    "installation": "official release.sunnypilot.ai"
   },
   "driver_monitoring": {
     "repository": "sunnypilot/sunnypilot",
