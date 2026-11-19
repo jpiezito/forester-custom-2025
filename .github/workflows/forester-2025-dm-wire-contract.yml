@@ -1,0 +1,73 @@
+name: Verify original 2025 neural results through 2026 driverStateV2
+
+on:
+  push:
+    branches: [forester-2026-agnos19-working]
+    paths:
+      - 'openpilot/selfdrive/modeld/forester_2025_output.py'
+      - 'openpilot/selfdrive/modeld/forester_2025_wire.py'
+      - 'openpilot/selfdrive/monitoring/forester_2025_policy.py'
+      - 'integration/2025dm/models/dmonitoring_model.onnx'
+      - 'integration/tests/test_forester_2025_wire.py'
+      - 'integration/tests/test_legacy_dm_policy_port.py'
+      - 'tools/forester/validate_2025_dm_wire.py'
+      - '.github/workflows/forester-2025-dm-wire-contract.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  original-2025-dm-protocol:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Install standalone CPU and 2026 Cap'n Proto test tools
+        run: |
+          python3 -m pip install --disable-pip-version-check \
+            'onnxruntime>=1.20,<2' 'pycapnp>=2.0,<3' 'numpy>=1.26,<3'
+
+      - name: Confirm original 2025 policy and stand-in wire tests
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          python3 -m unittest \
+            integration.tests.test_forester_2025_output \
+            integration.tests.test_forester_2025_wire \
+            integration.tests.test_legacy_dm_policy_port -v
+
+      - name: Run actual original 2025 ONNX through modern 2026 driverStateV2
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: |
+          python3 tools/forester/validate_2025_dm_wire.py
+          test -s FORESTER-2025-DM-CAPNP-ROUNDTRIP.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          result = json.loads(Path("FORESTER-2025-DM-CAPNP-ROUNDTRIP.json").read_text())
+          assert result["modern_driver_state_roundtrip_verified"] is True
+          assert result["qcom_model_compiled"] is False
+          assert result["live_cabin_camera_validated"] is False
+          assert len(result["cases"]) == 3
+          for case in result["cases"]:
+            assert case["left_ready_prob_count"] == 4
+            assert case["left_not_ready_prob_count"] == 2
+            assert case["right_ready_prob_count"] == 4
+            assert case["right_not_ready_prob_count"] == 2
+          print("PASS: original 2025 neural predictions survive 2026 Cap'n Proto serialization.")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Forester-2025-DM-2026-Capnp-Roundtrip
+          path: FORESTER-2025-DM-CAPNP-ROUNDTRIP.json
+          retention-days: 90
+          if-no-files-found: error
