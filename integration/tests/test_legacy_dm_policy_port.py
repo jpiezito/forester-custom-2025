@@ -48,21 +48,14 @@ class HistoricalPolicyPortTests(unittest.TestCase):
     old = old.replace("driver_data.notReadyProb", "driver_data.deprecated.notReadyProb")
     assert_same_method(self, old, PORTED, "_update_states")
 
-  def test_original_2025_run_step_kept_with_isolated_red_streak_counter(self):
-    # The only additional statement counts continuous red-alert ticks for
-    # 2026's deceleration field; cumulative 2025 lockout math is unchanged.
-    original = find_class_method(ORIGINAL.replace(
-      "sm['liveCalibration'].rpyCalib", "sm['extrinsicsCalibration'].rpyCalib"), "run_step")
-    port = find_class_method(PORTED, "run_step")
-    self.assertEqual(
-      [ast.dump(n, include_attributes=False) for n in original.body],
-      [ast.dump(n, include_attributes=False) for n in port.body[:-1]],
-    )
-    added = ast.dump(port.body[-1], include_attributes=False)
-    self.assertIn("forester_red_streak_frames", added)
-    self.assertIn("current_events", added)
-    self.assertIn("driverDistracted", added)
-    self.assertIn("driverUnresponsive", added)
+  def test_original_2025_run_step_has_no_2026_red_streak_logic(self):
+    # The original red events, alert timing and lockout thresholds are
+    # authoritative. The only transport change is the calibration channel.
+    assert_same_method(self, ORIGINAL.replace(
+      "sm['liveCalibration'].rpyCalib", "sm['extrinsicsCalibration'].rpyCalib"),
+      PORTED, "run_step")
+    self.assertNotIn("forester_red_streak_frames", PORTED)
+    self.assertNotIn("2026 force-deceleration", PORTED)
 
   def test_no_duplicate_2026_policy_or_unsafe_disabling(self):
     self.assertIn("class DriverMonitoring:", PORTED)
