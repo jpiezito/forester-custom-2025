@@ -192,6 +192,9 @@ class DriverMonitoring:
     self._reset_awareness()
     self._set_timers(active_monitoring=True)
     self._reset_events()
+    # Separate 2026 compatibility counter: consecutive red-alert ticks.
+    # Original 2025 terminal_time remains cumulative for ignition lockouts.
+    self.forester_red_streak_frames = 0
 
   def _reset_awareness(self):
     self.awareness = 1.
@@ -432,4 +435,10 @@ class DriverMonitoring:
       standstill=sm['carState'].standstill,
       wrong_gear=sm['carState'].gearShifter in [car.CarState.GearShifter.reverse, car.CarState.GearShifter.park],
       car_speed=sm['carState'].vEgo
+    )
+    # The 2026 force-deceleration field measures one continuous red alert.
+    # 2025 terminal_time is cumulative and MUST NOT substitute for it.
+    red = {"driverDistracted", "driverUnresponsive"}
+    self.forester_red_streak_frames = (
+      self.forester_red_streak_frames + 1 if self.current_events.names & red else 0
     )
