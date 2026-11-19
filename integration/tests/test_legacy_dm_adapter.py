@@ -44,6 +44,26 @@ class LegacyDMAdapterTests(unittest.TestCase):
     self.assertEqual(legacy.translate_legacy_2025(dm, ['driverDistracted'])['alertLevel'], 3)
     self.assertEqual(legacy.translate_legacy_2025(dm, ['driverUnresponsive'])['alertLevel'], 3)
 
+  def test_original_2025_warning_type_is_preserved_by_transport(self):
+    dm = mock_dm()
+    # The original 2025 policy is responsible for classifying the event.
+    # The newer UI message is only a carrier; no inference or 2026 DM policy.
+    for event, level, transport in (
+      ("preDriverDistracted", 1, 1),
+      ("promptDriverDistracted", 2, 1),
+      ("driverDistracted", 3, 1),
+      ("preDriverUnresponsive", 1, 0),
+      ("promptDriverUnresponsive", 2, 0),
+      ("driverUnresponsive", 3, 0),
+    ):
+      with self.subTest(event=event):
+        dm.awareness = 0.0 if level == 3 else 0.5
+        packet = legacy.translate_legacy_2025(dm, [event])
+        self.assertEqual(packet["alertLevel"], level)
+        self.assertEqual(packet["activePolicy"], transport)
+    with self.assertRaisesRegex(ValueError, "Contradictory"):
+      legacy.translate_legacy_2025(dm, ["preDriverDistracted", "preDriverUnresponsive"])
+
   def test_no_terminal_warning_without_zero_awareness(self):
     with self.assertRaises(ValueError):
       legacy.translate_legacy_2025(mock_dm(), ['driverDistracted'])
