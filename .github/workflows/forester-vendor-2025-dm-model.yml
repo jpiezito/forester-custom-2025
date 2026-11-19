@@ -43,7 +43,14 @@ jobs:
           set -euo pipefail
           git lfs version
           cd historical
-          git lfs pull --include='selfdrive/modeld/models/dmonitoring_model.onnx' --exclude='*'
+          test "$(git rev-parse HEAD)" = 4962753e47d58f6c86fc284710b6a444ae45788f
+          # The original workflow used --exclude='*', excluding the very
+          # LFS file we explicitly wanted. Clear all excludes when pulling.
+          pointer="$(git show HEAD:selfdrive/modeld/models/dmonitoring_model.onnx)"
+          echo "$pointer" | grep -Fqx 'oid sha256:50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb'
+          echo "$pointer" | grep -Fqx 'size 7196502'
+          git lfs pull --include='selfdrive/modeld/models/dmonitoring_model.onnx' --exclude=''
+          git lfs checkout selfdrive/modeld/models/dmonitoring_model.onnx
           test "$(stat -c %s selfdrive/modeld/models/dmonitoring_model.onnx)" = 7196502
           echo '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb  selfdrive/modeld/models/dmonitoring_model.onnx' | sha256sum -c -
 
