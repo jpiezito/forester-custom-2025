@@ -124,6 +124,8 @@ jobs:
           test -n "$FROZEN_SHA"
 
       - name: Independently audit the extracted device-built archive
+        env:
+          FROZEN_SHA: ${{ needs.tizi-device-build.outputs.frozen_sha }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/tizi-release-audit"
@@ -132,6 +134,7 @@ jobs:
           # above guards the archive against changes after the native device job.
           python3 "$RUNNER_TEMP/tizi-release-audit/tools/frozen/audit_tizi_package.py" "$RUNNER_TEMP/tizi-release-audit"
           test -f "$RUNNER_TEMP/tizi-release-audit/FORESTER-FROZEN-BUILD.txt"
+          grep -Fx "Source commit: $FROZEN_SHA" "$RUNNER_TEMP/tizi-release-audit/FORESTER-FROZEN-BUILD.txt"
           grep -Fx 'Required AGNOS: 13.1' "$RUNNER_TEMP/tizi-release-audit/FORESTER-FROZEN-BUILD.txt"
           grep -Fx 'Release status: DEVICE-BUILT TEST CANDIDATE (NOT ROAD VALIDATED)' "$RUNNER_TEMP/tizi-release-audit/FORESTER-FROZEN-BUILD.txt"
 
