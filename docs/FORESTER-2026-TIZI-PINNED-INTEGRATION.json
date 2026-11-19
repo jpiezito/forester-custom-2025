@@ -1,0 +1,51 @@
+{
+  "status": "integration-scaffold-not-installable",
+  "device": "tizi",
+  "agnos": "19.9",
+  "base": {
+    "repository": "sunnypilot/sunnypilot",
+    "ref": "f94831f",
+    "source_directory": "openpilot",
+    "version": "2026.003.000",
+    "branch": "staging"
+  },
+  "driver_monitoring": {
+    "repository": "sunnypilot/sunnypilot",
+    "ref": "v2025.002.000",
+    "preserve": [
+      "driver-monitoring thresholds and state transitions",
+      "vision-based monitoring",
+      "always-on driver monitoring",
+      "driver-monitoring model and runtime",
+      "Qt user-facing behavior"
+    ],
+    "source_paths": [
+      "selfdrive/monitoring/dmonitoringd.py",
+      "selfdrive/monitoring/helpers.py",
+      "selfdrive/modeld/dmonitoringmodeld.py"
+    ],
+    "integration_note": "2026 uses selfdrive/monitoring/policy.py and new DriverMonitoringState capnp fields; port behavior with verified schema adapters rather than replace files."
+  },
+  "subaru": {
+    "repository": "mpurnell1/opendbc",
+    "ref": "fix-subaru-faults",
+    "related_branch": "fix-subaru-faults-v2",
+    "integration_target": "2019 Subaru Forester",
+    "preserve": [
+      "EPS fault handback",
+      "Stop-and-Go safety and CAN allowlists",
+      "Panda H7 safety"
+    ]
+  },
+  "safety": {
+    "auto_updates": false,
+    "flash_panda": false,
+    "installable": false,
+    "device_testing": false
+  },
+  "distinct_from": [
+    "forester-frozen-candidate",
+    "forester-agnos19-compat-experiment",
+    "MICI"
+  ]
+}
