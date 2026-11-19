@@ -44,6 +44,7 @@ jobs:
           test -s openpilot/sunnypilot/models/forester_catalog.py
           test -s openpilot/sunnypilot/models/forester_preload.py
           test -s tools/forester/install_space_lab_models.py
+          test -s tools/forester/verify_candidate.py
           python3 - <<'PY'
           import subprocess
           expected = {
@@ -155,6 +156,7 @@ jobs:
           tar -tzf "${name}.tar.gz" | grep -Fx './prebuilt'
           tar -tzf "${name}.tar.gz" | grep -Fx './FORESTER-PREBUILT-STATUS.txt'
           tar -tzf "${name}.tar.gz" | grep -Fx './forester_models/SHA256SUMS'
+          python3 "$GITHUB_WORKSPACE/tools/forester/verify_candidate.py" --archive "${name}.tar.gz"
           ls -lh "${name}.tar.gz" "${name}.tar.gz.sha256"
 
       - name: Upload downloadable TIZI candidate and checksum
