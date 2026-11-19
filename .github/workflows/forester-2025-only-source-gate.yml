@@ -9,6 +9,9 @@ on:
       - 'openpilot/selfdrive/modeld/forester_2025_*'
       - 'tools/forester/verify_2025_only_dm.py'
       - 'integration/tests/test_forester_2025_only_release.py'
+      - 'integration/tests/test_legacy_dm_policy_port.py'
+      - 'integration/tests/test_legacy_dm_adapter.py'
+      - 'integration/2025dm/schema_adapter.py'
       - '.github/workflows/forester-2025-only-source-gate.yml'
   workflow_dispatch:
 
@@ -34,8 +37,12 @@ jobs:
           test ! -e openpilot/selfdrive/monitoring/policy.py
           test ! -e openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl
 
-      - name: Retain historical red warnings, disengagement and lockouts
-        run: python3 -m unittest integration.tests.test_forester_2025_only_release -v
+      - name: Verify the original 2025 red events, disengagement and lockouts
+        run: |
+          python3 -m unittest \
+            integration.tests.test_forester_2025_only_release \
+            integration.tests.test_legacy_dm_policy_port \
+            integration.tests.test_legacy_dm_adapter -v
 
       - name: Confirm release is NOT ready until real QCOM compiler succeeds
         run: |
