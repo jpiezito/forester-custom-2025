@@ -57,8 +57,8 @@ jobs:
           cd working
           # A binary under 100MB can be stored directly; a pointer is not sufficient.
           git add -f integration/2025dm/models/dmonitoring_model.onnx
-          if git show :integration/2025dm/models/dmonitoring_model.onnx | head -c 32 | grep -q 'version https://git-lfs'; then
-            echo '::error::Model was staged as LFS pointer, not owned binary'
+          if [ "$(git cat-file -s :integration/2025dm/models/dmonitoring_model.onnx)" != 7196502 ]; then
+            echo '::error::Staged model is not the complete 7,196,502-byte binary'
             exit 1
           fi
           git config user.name 'github-actions[bot]'
