@@ -1,5 +1,5 @@
 {
-  "status": "2026-source-imported-legacy-2025-dm-adapter-and-subaru-tests-added-model-archive-pending-not-installable",
+  "status": "source-imported-2025dm-policy-ported-inactive-original-model-archive-pending",
   "device": "tizi",
   "agnos": "19.9",
   "base": {
@@ -60,7 +60,12 @@
         "Ensure 2025 readyProb/notReadyProb are produced; 2026 model does not emit them",
         "Hook original 2025 monitoring logic into 2026 capnp and consumers",
         "Test warnings, persistent lockouts, camera failure and Subaru steering safety on real hardware"
-      ]
+      ],
+      "policy_module": "openpilot/selfdrive/monitoring/forester_2025_policy.py",
+      "adapter_module": "openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py",
+      "preservation_tests": "integration/tests/test_legacy_dm_policy_port.py",
+      "model_compatibility": "2025 readiness outputs are required; fail-closed port refuses incompatible 2026 monitoring model",
+      "activation_status": "not activated; model asset and native TIZI compatibility still unverified"
     }
   },
   "subaru": {
@@ -96,6 +101,6 @@
   ],
   "tests": {
     "workflow": ".github/workflows/forester-2026-agnos19-tests.yml",
-    "result": "not independently confirmed yet"
+    "result": "test workflow committed; results not independently confirmed"
   }
 }
