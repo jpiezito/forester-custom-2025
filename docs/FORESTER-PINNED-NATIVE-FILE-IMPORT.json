@@ -1,0 +1,543 @@
+{
+  "upstream_repository": "sunnypilot/sunnypilot",
+  "upstream_commit": "f94831f5532925f9db3319e9a978cc08c09b65b1",
+  "agnos": "19.9",
+  "target_device": "tizi",
+  "copied_missing_files": [
+    {
+      "path": "compile_commands.json",
+      "git_sha": "bcf952f62648de59538433afa70cd2359de11877",
+      "mode": "100644",
+      "size": 120701
+    },
+    {
+      "path": "msgq_repo/msgq/ipc_pyx.cpp",
+      "git_sha": "9cde9521f783422403bc6a615e5ed5fa12631563",
+      "mode": "100644",
+      "size": 752436
+    },
+    {
+      "path": "msgq_repo/msgq/ipc_pyx.so",
+      "git_sha": "cbfa8f987377ee19b06f81af82fe0f33be8a8ca8",
+      "mode": "100755",
+      "size": 985928
+    },
+    {
+      "path": "msgq_repo/msgq/visionipc/visionipc_pyx.cpp",
+      "git_sha": "4732d898540b680c38748b8edad6e6129e23b162",
+      "mode": "100644",
+      "size": 1324463
+    },
+    {
+      "path": "msgq_repo/msgq/visionipc/visionipc_pyx.so",
+      "git_sha": "39ebd67da107ec9ab0d26ffc60a70360c720f28d",
+      "mode": "100755",
+      "size": 2962288
+    },
+    {
+      "path": "openpilot/cereal/gen/cpp/car.capnp.c++",
+      "git_sha": "2ed42ef238c430163e31d805bd0e68c5d33a827f",
+      "mode": "100644",
+      "size": 360106
+    },
+    {
+      "path": "openpilot/cereal/gen/cpp/car.capnp.h",
+      "git_sha": "c2029133f69eb1695a4091ec709bad1458a3e6eb",
+      "mode": "100644",
+      "size": 438042
+    },
+    {
+      "path": "openpilot/cereal/gen/cpp/custom.capnp.c++",
+      "git_sha": "bb2e958b9f4d85402dab52ae1e7a9745188e42c1",
+      "mode": "100644",
+      "size": 273933
+    },
+    {
+      "path": "openpilot/cereal/gen/cpp/custom.capnp.h",
+      "git_sha": "868a9e7f0b60054328e4a66af974d54ef4297702",
+      "mode": "100644",
+      "size": 360580
+    },
+    {
+      "path": "openpilot/cereal/gen/cpp/deprecated.capnp.c++",
+      "git_sha": "2ebf5655c70678de700e65206679aab8aef44006",
+      "mode": "100644",
+      "size": 449914
+    },
+    {
+      "path": "openpilot/cereal/gen/cpp/deprecated.capnp.h",
+      "git_sha": "339708970890f47b5a6871ca6ff552bcb55547d5",
+      "mode": "100644",
+      "size": 734502
+    },
+    {
+      "path": "openpilot/cereal/gen/cpp/log.capnp.c++",
+      "git_sha": "8a84001f44d7f517c45366ca0389f79673e0e431",
+      "mode": "100644",
+      "size": 1554975
+    },
+    {
+      "path": "openpilot/cereal/gen/cpp/log.capnp.h",
+      "git_sha": "d46fc1334751f7424576bbdcec0e3675da7959b8",
+      "mode": "100644",
+      "size": 2559624
+    },
+    {
+      "path": "openpilot/cereal/messaging/bridge",
+      "git_sha": "327a54672d8f15622e064b387f27115e7d623151",
+      "mode": "100755",
+      "size": 1885656
+    },
+    {
+      "path": "openpilot/cereal/services.h",
+      "git_sha": "a3918dd660fe4b5f1782243ec7c93444b40b4f9d",
+      "mode": "100644",
+      "size": 6355
+    },
+    {
+      "path": "openpilot/common/esim/gsma_ci_bundle.pem",
+      "git_sha": "3ee7fd12521b12b04ffc2f3a93026c4985645d63",
+      "mode": "100644",
+      "size": 6671
+    },
+    {
+      "path": "openpilot/common/libparams_c.so",
+      "git_sha": "1e86d93c6720efe502251acc82e30fecf627b424",
+      "mode": "100755",
+      "size": 3038760
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/acados_ocp_long.json",
+      "git_sha": "a514d06bceee32783fe157813b40cfaed90a0b08",
+      "mode": "100644",
+      "size": 17279
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/Makefile",
+      "git_sha": "f238122615612f1a8db127861a51c390423aff21",
+      "mode": "100644",
+      "size": 6464
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/acados_ocp_solver_pyx.c",
+      "git_sha": "12a4b590fec165ac4189801b016b2ab476820e65",
+      "mode": "100644",
+      "size": 1788014
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/acados_ocp_solver_pyx.so",
+      "git_sha": "52f086cfd6e5f85cbcb60db4e4c98bfe513a4ad6",
+      "mode": "100755",
+      "size": 1138728
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/acados_sim_solver_long.c",
+      "git_sha": "d451c5609accd531d13a58843cd136abf5d3d657",
+      "mode": "100644",
+      "size": 9969
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/acados_sim_solver_long.h",
+      "git_sha": "36326b9994fa9580bd8b3168644deab99420c592",
+      "mode": "100644",
+      "size": 3938
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/acados_solver.pxd",
+      "git_sha": "c04a1b20b4233f815869ca24831e3948fb0d0dff",
+      "mode": "100644",
+      "size": 3783
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/acados_solver_long.c",
+      "git_sha": "bdeec91e94997ac664fab602e1d41f46a113cc8f",
+      "mode": "100644",
+      "size": 37658
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/acados_solver_long.h",
+      "git_sha": "351d6ac8ccdc8752e583dc9213b4032484c1f5f0",
+      "mode": "100644",
+      "size": 6217
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/libacados.so",
+      "git_sha": "69599449aa2e110f9a4f37428d5161fd8fc2b2e0",
+      "mode": "100755",
+      "size": 599184
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/libacados_ocp_solver_long.so",
+      "git_sha": "dbcf764e5ad5ca9a1e4c63ebb129288e9045622e",
+      "mode": "100755",
+      "size": 183112
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/libblasfeo.so",
+      "git_sha": "00ae5b84d714b8ed1e8a218f567776daf56b56d0",
+      "mode": "100755",
+      "size": 1256672
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/libhpipm.so",
+      "git_sha": "a6ab653fdc2c2fc9baf2cd7d4d806b775672219b",
+      "mode": "100755",
+      "size": 1383976
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/libqpOASES_e.so.3.1",
+      "git_sha": "3b59092814422a120e7f89441cd87112b9607856",
+      "mode": "100755",
+      "size": 350176
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_constraints/long_constr_h_fun.c",
+      "git_sha": "52ca7e265c346f44eae1c78729129f17e5cb257d",
+      "mode": "100644",
+      "size": 4973
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_constraints/long_constr_h_fun_jac_uxt_zt.c",
+      "git_sha": "0a4c53d09689d5bbf2b38e5fda4bd33d024026d1",
+      "mode": "100644",
+      "size": 5855
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_constraints/long_constraints.h",
+      "git_sha": "d0abd78bd1909ff13e4e40f3240e32dc925abcf2",
+      "mode": "100644",
+      "size": 2270
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost.h",
+      "git_sha": "03878fd7546945f1208c97712071cc1316a874a9",
+      "mode": "100644",
+      "size": 4606
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_0_fun.c",
+      "git_sha": "445f5c928522c458080578f590eb08b60d46b25d",
+      "mode": "100644",
+      "size": 4878
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_0_fun_jac_ut_xt.c",
+      "git_sha": "4184d43ac191e48a81f6365b02dcdb6df61615b9",
+      "mode": "100644",
+      "size": 5791
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_0_hess.c",
+      "git_sha": "21de4cdbef50ce8114f8196416c251fc854aae9d",
+      "mode": "100644",
+      "size": 5328
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_e_fun.c",
+      "git_sha": "2482b0a2ad4484770478cbbb22fdcf9009552186",
+      "mode": "100644",
+      "size": 4833
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_e_fun_jac_ut_xt.c",
+      "git_sha": "37b8bdee033078f0cb3ec5b8cacb62343a9291d4",
+      "mode": "100644",
+      "size": 5709
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_e_hess.c",
+      "git_sha": "cf05fd65fe879cea9fe1dd60494e50e6ad8fb943",
+      "mode": "100644",
+      "size": 5338
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_fun.c",
+      "git_sha": "4249388fb4692b9d42dcdf1b497e6a8f4a39295c",
+      "mode": "100644",
+      "size": 4840
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_fun_jac_ut_xt.c",
+      "git_sha": "64345d045f00fc5c726755b2dfeb02a6b4a25432",
+      "mode": "100644",
+      "size": 5753
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_cost/long_cost_y_hess.c",
+      "git_sha": "036fa2e7970c622181385ee98e8cfd84b343dfb6",
+      "mode": "100644",
+      "size": 5290
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_model/long_expl_ode_fun.c",
+      "git_sha": "977f9394621e312a49a6f2df6dcb953c999c8caa",
+      "mode": "100644",
+      "size": 4248
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_model/long_expl_vde_adj.c",
+      "git_sha": "f556f9a17e480555ade0b2aedb2c3f936440f0e9",
+      "mode": "100644",
+      "size": 4450
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_model/long_expl_vde_forw.c",
+      "git_sha": "85cef40f21fe8800863f0ac40a8fd3a093686683",
+      "mode": "100644",
+      "size": 5256
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/long_model/long_model.h",
+      "git_sha": "cfe3a885e452a22882cab1aba88dfd708f988cd8",
+      "mode": "100644",
+      "size": 2578
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/main_long.c",
+      "git_sha": "94ff7c1f7a4050792cef7db363fb48f9773e8305",
+      "mode": "100644",
+      "size": 6780
+    },
+    {
+      "path": "openpilot/selfdrive/controls/lib/longitudinal_mpc_lib/c_generated_code/main_sim_long.c",
+      "git_sha": "67fa56069a4ed7fe2bed9f5498953070b4bab1a7",
+      "mode": "100644",
+      "size": 3698
+    },
+    {
+      "path": "openpilot/selfdrive/locationd/models/generated/car.cpp",
+      "git_sha": "6327c21bd09938cadef6b78297dcbbb7b53639d2",
+      "mode": "100644",
+      "size": 26180
+    },
+    {
+      "path": "openpilot/selfdrive/locationd/models/generated/car.h",
+      "git_sha": "cec36bb7c10ee3d4a0a67d676cd246066524dede",
+      "mode": "100644",
+      "size": 2709
+    },
+    {
+      "path": "openpilot/selfdrive/locationd/models/generated/libcar.so",
+      "git_sha": "34e7bb4715ab1a4ca85f8c3330bc8e0317f2d671",
+      "mode": "100755",
+      "size": 24119136
+    },
+    {
+      "path": "openpilot/selfdrive/locationd/models/generated/libpose.so",
+      "git_sha": "ff08e0362a2aef1e84e65de00f6f1e5557ddbbb4",
+      "mode": "100755",
+      "size": 20605592
+    },
+    {
+      "path": "openpilot/selfdrive/locationd/models/generated/pose.cpp",
+      "git_sha": "a89e1ebdaac459e83140b36f27a45279c88a8ce1",
+      "mode": "100644",
+      "size": 69490
+    },
+    {
+      "path": "openpilot/selfdrive/locationd/models/generated/pose.h",
+      "git_sha": "21a93595347fb6375fc82e191f0ee64b3c000898",
+      "mode": "100644",
+      "size": 1529
+    },
+    {
+      "path": "openpilot/selfdrive/modeld/models/dm_warp_1344x760_tinygrad.pkl",
+      "git_sha": "e14e26de3886ba1cc1898abe14c4ebfba16747ab",
+      "mode": "100644",
+      "size": 1401865
+    },
+    {
+      "path": "openpilot/selfdrive/modeld/models/dm_warp_1928x1208_tinygrad.pkl",
+      "git_sha": "60b798cc7b66d0b0d2f7197f9b338aeeaa056309",
+      "mode": "100644",
+      "size": 1401817
+    },
+    {
+      "path": "openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl",
+      "git_sha": "3744361a13227e94f7bffcffdef2384025ad5820",
+      "mode": "100644",
+      "size": 20781963
+    },
+    {
+      "path": "openpilot/selfdrive/modeld/models/driving_tinygrad.pkl",
+      "git_sha": "0f2fd8cd5b6110a97e3432d012750c79760f83c7",
+      "mode": "100644",
+      "size": 70491206
+    },
+    {
+      "path": "openpilot/selfdrive/modeld/models/driving_warp_1344x760_tinygrad.pkl",
+      "git_sha": "e5a48e353f9e9a4778b609922c1a9ef3dabc3544",
+      "mode": "100644",
+      "size": 844693
+    },
+    {
+      "path": "openpilot/selfdrive/modeld/models/driving_warp_1928x1208_tinygrad.pkl",
+      "git_sha": "8fc7472018d4c5b33fb69d2a7254440d63a81170",
+      "mode": "100644",
+      "size": 844515
+    },
+    {
+      "path": "openpilot/selfdrive/pandad/pandad",
+      "git_sha": "be19ef09ecdda7a28f7291ab32a880f732ac37b4",
+      "mode": "100755",
+      "size": 5262744
+    },
+    {
+      "path": "openpilot/sunnypilot/selfdrive/locationd/locationd",
+      "git_sha": "48483c7092973246f292d5bc8287337451459db0",
+      "mode": "100755",
+      "size": 14209920
+    },
+    {
+      "path": "openpilot/sunnypilot/selfdrive/locationd/models/generated/liblive.so",
+      "git_sha": "a41f93a6b15b54b70b099eaca6df3521afa3296e",
+      "mode": "100755",
+      "size": 26226760
+    },
+    {
+      "path": "openpilot/sunnypilot/selfdrive/locationd/models/generated/live.cpp",
+      "git_sha": "5af3d89285f6d231b3a5f3d024224cc2c1e320f1",
+      "mode": "100755",
+      "size": 92954
+    },
+    {
+      "path": "openpilot/sunnypilot/selfdrive/locationd/models/generated/live.h",
+      "git_sha": "6023ecdd274f58d18cb28bb875923c7ecb272176",
+      "mode": "100755",
+      "size": 2844
+    },
+    {
+      "path": "openpilot/sunnypilot/selfdrive/locationd/models/generated/live_kf_constants.h",
+      "git_sha": "7cdcba0550debc3fcd3474efb37981f38eeae8f9",
+      "mode": "100755",
+      "size": 5262
+    },
+    {
+      "path": "openpilot/system/camerad/camerad",
+      "git_sha": "60370f17ec7b79c88523144ea799ee27f15a5ba1",
+      "mode": "100755",
+      "size": 5467408
+    },
+    {
+      "path": "openpilot/system/loggerd/bootlog",
+      "git_sha": "f6c4538911f4d65b0f381f483b4b9d5d9bf68906",
+      "mode": "100755",
+      "size": 4194368
+    },
+    {
+      "path": "openpilot/system/loggerd/encoderd",
+      "git_sha": "02b157fb2f20c1b5bb783e307b62b3fda3fdbb24",
+      "mode": "100755",
+      "size": 7149992
+    },
+    {
+      "path": "openpilot/system/loggerd/loggerd",
+      "git_sha": "f4f35db9b732f98992bfaf94e8b312997695153a",
+      "mode": "100755",
+      "size": 5525360
+    },
+    {
+      "path": "panda/board/obj/body_h7.bin.signed",
+      "git_sha": "7eb60cf80be3eb118f52c2f18b987be46cb0b978",
+      "mode": "100644",
+      "size": 103312
+    },
+    {
+      "path": "panda/board/obj/body_h7/bootstub.elf",
+      "git_sha": "a19ae1fc2499a2330e80424f725dcfabc25f6dfb",
+      "mode": "100755",
+      "size": 109024
+    },
+    {
+      "path": "panda/board/obj/body_h7/main.bin",
+      "git_sha": "a0d357305cfa8f7c6bafe312dfae5ea64a4fcd16",
+      "mode": "100755",
+      "size": 103176
+    },
+    {
+      "path": "panda/board/obj/body_h7/main.elf",
+      "git_sha": "909b1b467e8574a0d46006d4cacfd8258cfdfc69",
+      "mode": "100755",
+      "size": 469532
+    },
+    {
+      "path": "panda/board/obj/bootstub.body_h7.bin",
+      "git_sha": "e7dd37ba60b8c5f594bdc74b3088f41fe86e1a5b",
+      "mode": "100755",
+      "size": 12024
+    },
+    {
+      "path": "panda/board/obj/bootstub.panda_h7.bin",
+      "git_sha": "410710787397286d513f56f263f8245fd04b5ff2",
+      "mode": "100755",
+      "size": 18800
+    },
+    {
+      "path": "panda/board/obj/cert.h",
+      "git_sha": "7e3c72c1fc6585a6c32bd921c73f1bd64b8ef6ed",
+      "mode": "100644",
+      "size": 1744
+    },
+    {
+      "path": "panda/board/obj/gitversion.h",
+      "git_sha": "bf0610a47b64609c91366f10e1e74ecf08df67c8",
+      "mode": "100644",
+      "size": 103
+    },
+    {
+      "path": "panda/board/obj/panda_h7.bin.signed",
+      "git_sha": "f634b74b57a9b153632dd223fc1df87461b4e34a",
+      "mode": "100644",
+      "size": 103980
+    },
+    {
+      "path": "panda/board/obj/panda_h7/bootstub.elf",
+      "git_sha": "3c10ac39fef09efdfd8d395cca4da0d520d8de6f",
+      "mode": "100755",
+      "size": 153484
+    },
+    {
+      "path": "panda/board/obj/panda_h7/main.bin",
+      "git_sha": "d19ca809e824773af55acff7f8bc717ff340a9bc",
+      "mode": "100755",
+      "size": 103844
+    },
+    {
+      "path": "panda/board/obj/panda_h7/main.elf",
+      "git_sha": "f403c2a811d7a4954ad65c66f74b911a98513293",
+      "mode": "100755",
+      "size": 464012
+    },
+    {
+      "path": "panda/board/obj/version",
+      "git_sha": "230584a950c5144472c003d99d8761a14c1117eb",
+      "mode": "100644",
+      "size": 17
+    },
+    {
+      "path": "panda/tests/libpanda/libpanda.so",
+      "git_sha": "0f61ebb03e3dc2d251cabfc0bb931971132aba8b",
+      "mode": "100755",
+      "size": 209440
+    },
+    {
+      "path": "rednose_repo/rednose/helpers/ekf_sym_pyx.cpp",
+      "git_sha": "9e726213a1d3a9d0e0609cb37e548484d2acc113",
+      "mode": "100644",
+      "size": 1454903
+    },
+    {
+      "path": "rednose_repo/rednose/helpers/ekf_sym_pyx.so",
+      "git_sha": "c142273cf2050c0fda6f88508a55623bdf48393a",
+      "mode": "100755",
+      "size": 2473720
+    },
+    {
+      "path": "tinygrad_repo/.coveragerc",
+      "git_sha": "4bb4e50c36e9a0694ea0e2826b6610247f8099aa",
+      "mode": "100644",
+      "size": 38
+    }
+  ],
+  "note": "Tracked private branch; binary source audit is independent of future remote changes."
+}
