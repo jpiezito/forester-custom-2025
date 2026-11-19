@@ -54,8 +54,10 @@ class HistoricalPolicyPortTests(unittest.TestCase):
     original = find_class_method(ORIGINAL.replace(
       "sm['liveCalibration'].rpyCalib", "sm['extrinsicsCalibration'].rpyCalib"), "run_step")
     port = find_class_method(PORTED, "run_step")
-    self.assertEqual(ast.dump(original.body, include_attributes=False),
-                     ast.dump(port.body[:-1], include_attributes=False))
+    self.assertEqual(
+      [ast.dump(n, include_attributes=False) for n in original.body],
+      [ast.dump(n, include_attributes=False) for n in port.body[:-1]],
+    )
     added = ast.dump(port.body[-1], include_attributes=False)
     self.assertIn("forester_red_streak_frames", added)
     self.assertIn("current_events", added)
