@@ -1,0 +1,77 @@
+name: Verify historical AGNOS 13.1 TIZI image availability
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-historical-agnos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout immutable upstream source containing AGNOS 13.1
+        uses: actions/checkout@v4
+        with:
+          repository: commaai/openpilot
+          ref: 5164555c4f4d6ba2cc6e7c12be785c58f7671087
+          path: upstream
+          persist-credentials: false
+
+      - name: Checkout owned frozen candidate and its manifest
+        uses: actions/checkout@v4
+        with:
+          ref: forester-frozen-candidate
+          path: frozen
+          persist-credentials: false
+
+      - name: Verify the frozen AGNOS image references exactly match historical upstream
+        run: |
+          set -euo pipefail
+          grep -q 'AGNOS_VERSION="13.1"' upstream/launch_env.sh
+          grep -q 'AGNOS_VERSION="13.1"' frozen/launch_env.sh
+          cmp upstream/system/hardware/tici/agnos.json frozen/system/hardware/tici/agnos.json
+          echo 'PASS: exact historical upstream AGNOS 13.1 manifest'
+
+      - name: Probe every historical image without downloading or flashing it
+        run: |
+          python3 - <<'PY'
+          import json, sys, urllib.request, urllib.error
+          from pathlib import Path
+
+          manifest = json.loads(Path('frozen/system/hardware/tici/agnos.json').read_text())
+          errors = []
+          for part in manifest:
+              name, url = part['name'], part['url']
+              if not url.startswith('https://commadist.azureedge.net/agnosupdate/'):
+                  errors.append(f'{name}: unexpected image host')
+                  continue
+              status = None
+              try:
+                  req = urllib.request.Request(url, method='HEAD', headers={'User-Agent':'forester-agnos13-archive-audit/1'})
+                  with urllib.request.urlopen(req, timeout=25) as response:
+                      status = response.status
+              except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as exc:
+                  # Some CDNs disallow HEAD: use a byte-range request, never full image download.
+                  try:
+                      req = urllib.request.Request(url, headers={'Range':'bytes=0-0', 'User-Agent':'forester-agnos13-archive-audit/1'})
+                      with urllib.request.urlopen(req, timeout=25) as response:
+                          status = response.status
+                          if status != 206:
+                              errors.append(f'{name}: server ignored Range (HTTP {status}); full image NOT downloaded')
+                          else:
+                              response.read(1)
+                  except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError) as other:
+                      errors.append(f'{name}: HEAD {exc}; range {other}')
+              if status in (200, 206):
+                  print(f'{name}: HTTP {status}; archive endpoint reachable (content checksum NOT verified)')
+              elif status is not None:
+                  errors.append(f'{name}: HTTP {status}')
+          print(f'Checked {len(manifest)} historical AGNOS partitions; {len(errors)} problem(s)')
+          for error in errors:
+              print('FAIL:', error, file=sys.stderr)
+          if errors:
+              sys.exit(1)
+          print('PASS: historical image URLs respond; still need full download/hash verification and proven TIZI installation')
+          PY
