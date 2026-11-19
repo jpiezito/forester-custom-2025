@@ -88,9 +88,12 @@ class SoftwareLayoutSP(SoftwareLayout):
 
   def _update_state(self):
     super()._update_state()
-    show_advanced = ui_state.params.get_bool("ShowAdvancedControls")
+    # Forester frozen-build feature: keep Disable Updates visible in the
+    # Software tab without requiring the separate Advanced Controls toggle.
+    # The original Sunnypilot offroad-only and reboot-confirmation safeguards
+    # remain unchanged.
     self.disable_updates_toggle.action_item.set_enabled(ui_state.is_offroad())
-    self.disable_updates_toggle.set_visible(show_advanced)
+    self.disable_updates_toggle.set_visible(True)
 
     disable_updates_desc = tr(DESCRIPTIONS["disable_updates_offroad"] if ui_state.is_offroad() else DESCRIPTIONS["disable_updates_onroad"])
     self.disable_updates_toggle.set_description(disable_updates_desc)
