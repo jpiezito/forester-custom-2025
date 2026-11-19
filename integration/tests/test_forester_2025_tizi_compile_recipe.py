@@ -40,7 +40,7 @@ class ForesterQcomCompilerContractTests(unittest.TestCase):
     self.assertNotIn('cp "$PKL" "$ROOT/openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl"', s)
     self.assertNotIn('mv "$PKL" "$ROOT/openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl"', s)
     self.assertNotIn('Params().put_bool', s)
-    self.assertIn("from openpilot.selfdrive.modeld.helpers import MODELS_DIR, load_oob", ACTIVE)
+    self.assertIn("from openpilot.selfdrive.modeld.helpers import MODELS_DIR, load_oob", ACTIVE.read_text())
 
   def test_model_tensor_sizes_are_validated_after_compilation(self):
     s = COMPILER.read_text()
