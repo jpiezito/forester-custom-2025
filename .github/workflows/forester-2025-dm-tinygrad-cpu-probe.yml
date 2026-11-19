@@ -53,8 +53,21 @@ jobs:
           test "$(stat -c %s integration/2025dm/models/dmonitoring_model.onnx)" = 7196502
           echo '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb  integration/2025dm/models/dmonitoring_model.onnx' | sha256sum -c -
 
+      - name: Install a newer CPU compiler for tinygrad's host JIT
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Ubuntu 24.04's clang-18 crashes (signal 139) on this 2025 model's
+          # generated CPU kernels. This is an x86 host compiler issue, not QCOM.
+          if ! command -v clang-19 >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends clang-19
+          fi
+          clang-19 --version | head -n 1
+
       - name: Exercise vendored tinygrad compiler against actual 2025 ONNX on CPU
         env:
+          CC: clang-19
           PYTHONPATH: ${{ github.workspace }}/tinygrad_repo:${{ github.workspace }}
           DEV: CPU
           OPENPILOT_HACKS: 1
