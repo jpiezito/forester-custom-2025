@@ -3,7 +3,7 @@
 
 This runs ONLY the experimental compiled model in a one-shot process. It does
 not access the cabin camera, publish driverStateV2, modify params, disable
-monitoring, or activate vehicle controls. Keep the stock 2026 DM active.
+monitoring, or activate vehicle controls. It validates ONLY original 2025 DM.
 """
 from __future__ import annotations
 
@@ -30,8 +30,10 @@ def assert_offroad_target() -> None:
   # Read the monitoring entrypoint as text. Do NOT import or start the
   # active monitoring daemon during this isolated GPU test.
   active_source = (ROOT / "openpilot/selfdrive/monitoring/dmonitoringd.py").read_text()
-  if "from openpilot.selfdrive.monitoring.policy import DriverMonitoring" not in active_source:
-    raise RuntimeError("Original stock 2026 driver monitoring is not installed")
+  if "from openpilot.selfdrive.monitoring.forester_2025_policy import DriverMonitoring" not in active_source:
+    raise RuntimeError("Original 2025 exclusive driver monitoring is not selected")
+  if (ROOT / "openpilot/selfdrive/monitoring/policy.py").exists():
+    raise RuntimeError("2026 DM policy unexpectedly restored")
   if (SOURCE_ONNX.stat().st_size != 7196502 or
       hashlib.sha256(SOURCE_ONNX.read_bytes()).hexdigest() != SOURCE_SHA):
     raise RuntimeError("Historical 2025 ONNX provenance check failed")
@@ -112,7 +114,7 @@ def main() -> None:
   REPORT.parent.mkdir(parents=True, exist_ok=True)
   REPORT.write_text(json.dumps(report, indent=2) + "\n")
   print(json.dumps(report, indent=2))
-  print("OFFROAD synthetic GPU test passed. The working 2026 DM process remains unchanged.")
+  print("OFFROAD original 2025 QCOM synthetic test passed. No live DM daemon or vehicle controls were started.")
 
 
 if __name__ == "__main__":
