@@ -118,10 +118,6 @@ static void tres_init(void) {
   tres_set_bootkick(BOOT_BOOTKICK);
   set_gpio_mode(GPIOC, 12, MODE_OUTPUT);
 
-  // SOM debugging UART
-  gpio_uart7_init();
-  uart_init(&uart_ring_som_debug, 115200);
-
   // fan setup
   set_gpio_alternate(GPIOC, 8, GPIO_AF2_TIM3);
 
@@ -155,12 +151,10 @@ static harness_configuration tres_harness_config = {
 board board_tres = {
   .harness_config = &tres_harness_config,
   .has_spi = true,
-  .fan_max_rpm = 6600U,
-  .fan_max_pwm = 100U,
+  .has_fan = true,
   .avdd_mV = 1800U,
   .fan_enable_cooldown_time = 3U,
   .init = tres_init,
-  .init_bootloader = unused_init_bootloader,
   .enable_can_transceiver = tres_enable_can_transceiver,
   .led_GPIO = {GPIOE, GPIOE, GPIOE},
   .led_pin = {4, 3, 2},
@@ -169,7 +163,7 @@ board board_tres = {
   .read_current_mA = unused_read_current,
   .set_fan_enabled = tres_set_fan_enabled,
   .set_ir_power = tres_set_ir_power,
-  .set_siren = fake_siren_set,
+  .set_siren = fake_i2c_siren_set,
   .set_bootkick = tres_set_bootkick,
   .read_som_gpio = tres_read_som_gpio,
   .set_amp_enabled = unused_set_amp_enabled

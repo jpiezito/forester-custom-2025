@@ -3,7 +3,7 @@
 AM driver is a userspace driver targeting AMD's RDNA3/RDNA4. You only need tinygrad to send compute tasks to your GPU!
 
 ## How to run?
-Make sure that amdgpu module is unloaded and just run tinygrad with `AMD=1`!
+Make sure that amdgpu module is unloaded and just run tinygrad with `DEV=AMD`!
 
 Optional requirements:
 
@@ -16,6 +16,8 @@ Optional requirements:
 |----------|------------------|-------------|
 | AM_RESET | [1] | Performs a full GPU reset (reloading all firmware and IP blocks) |
 | AM_DEBUG | [0-4] | Sets the level of additional debugging information |
+| AM_POWER_LIMIT | [watts] | Sets the GPU power limit |
+| AM_PERF_LEVEL | [auto, high, low] | Sets the clock policy (default: auto with AM_POWER_LIMIT, high without) |
 
 ## AM Driver Details
 

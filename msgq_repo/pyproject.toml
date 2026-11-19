@@ -1,3 +1,34 @@
+[project]
+name = "msgq"
+version = "0.0.1"
+description = "Lock-free IPC pub/sub message queue"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "comma.ai"}]
+classifiers = [
+  "Natural Language :: English",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Hardware",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "setuptools",  # for distutils
+  "Cython",
+  "scons",
+  "ruff",
+  "cppcheck",
+  "cpplint",
+  "codespell",
+  "ty",
+  "lefthook",
+]
+
+[tool.setuptools.package-data]
+"*" = ["*.so"]
+
 # https://beta.ruff.rs/docs/configuration/#using-pyprojecttoml
 [tool.ruff]
 lint.select = ["E", "F", "W", "PIE", "C4", "ISC", "RUF100", "A"]
@@ -7,26 +38,9 @@ lint.flake8-implicit-str-concat.allow-multiline=false
 line-length = 160
 target-version="py311"
 
-[tool.ruff.lint.flake8-tidy-imports.banned-api]
-"pytest.main".msg = "pytest.main requires special handling that is easy to mess up!"
-"unittest".msg = "Use pytest"
+[tool.ty.src]
+exclude = ["site_scons/"]
 
-[tool.mypy]
-# third-party packages
-ignore_missing_imports=true
-
-# helpful warnings
-warn_redundant_casts=true
-warn_unreachable=true
-warn_unused_ignores=true
-
-# restrict dynamic typing
-warn_return_any=true
-check_untyped_defs=true
-
-[tool.pytest.ini_options]
-addopts = "--durations=10"
-testpaths = [
-  "msgq/tests",
-  "msgq/visionipc/tests",
-]
+[tool.ty.rules]
+# Cython modules are compiled at build time, not available for static analysis
+unresolved-import = "ignore"

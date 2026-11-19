@@ -1,6 +1,8 @@
-#include "interrupts_declarations.h"
+#pragma once
 
-void unused_interrupt_handler(void) {
+#include "board/drivers/drivers.h"
+
+static void unused_interrupt_handler(void) {
   // Something is wrong if this handler is called!
   print("Unused interrupt handler called!\n");
   fault_occurred(FAULT_UNUSED_INTERRUPT_HANDLED);

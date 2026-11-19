@@ -1,4 +1,6 @@
-#include "harness_declarations.h"
+#pragma once
+
+#include "board/drivers/drivers.h"
 
 struct harness_t harness;
 

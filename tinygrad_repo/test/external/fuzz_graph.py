@@ -1,10 +1,11 @@
-import random, ctypes
+import random
 import numpy as np
 from tinygrad.device import Buffer, Device
-from tinygrad.helpers import Context, getenv, from_mv
+from tinygrad.helpers import Context, getenv
 from tinygrad.dtype import dtypes
 from tinygrad.tensor import Tensor, _to_np_dtype
-from tinygrad.engine.realize import ExecItem, BufferXfer, get_runner
+from tinygrad.engine.realize import BufferXfer, get_runner, ExecItem
+from tinygrad.uop.ops import UOp, Ops
 from tinygrad.engine.jit import apply_graph_to_jit
 
 BUF_LEN = getenv("BUF_LEN", 128)
@@ -18,30 +19,30 @@ def gen_prg(device, inputs_cnt):
     s = fst[0]
     for i in range(1, inputs_cnt): s = s.bitwise_xor(fst[i])
 
-    si = s.schedule()[-1]
-    prg = get_runner(device, si.ast)
+    linear = s.schedule_linear()
+    prg = get_runner(device, linear.src[-1].src[0])
   cached_prgs[(device, inputs_cnt)] = prg
   return prg
 
 def alloc_rawbuffer(device, fill=False):
-  rawbuf = Buffer(device, BUF_LEN, dtypes.int).ensure_allocated()
+  rawbuf = Buffer(device, BUF_LEN * dtypes.int.itemsize).ensure_allocated()
   if fill:
     with Context(DEBUG=0):
-      data = np.random.randint(-10000, 10000, size=rawbuf.size, dtype=_to_np_dtype(rawbuf.dtype))
-      rawbuf.copyin(Tensor(data).realize().uop.base.realized.as_buffer())
+      data = np.random.randint(-10000, 10000, size=BUF_LEN, dtype=_to_np_dtype(dtypes.int))
+      rawbuf.copy_from(Tensor(data).realize().uop.base.realized)
   return rawbuf
 
 def gen_kernel_ji(device, deps):
   assert len(deps) >= 2
   out = alloc_rawbuffer(device)
   prg = gen_prg(device, len(deps))
-  return ExecItem(prg, [out] + deps)
+  return ExecItem(UOp(Ops.NOOP), [out] + deps, prg=prg)
 
 def gen_copy_ji(device, deps):
   assert len(deps) == 1
   out = alloc_rawbuffer(device)
   prg = BufferXfer(deps[0].nbytes, device, deps[0].device)
-  return ExecItem(prg, [out] + deps)
+  return ExecItem(UOp(Ops.NOOP), [out] + deps, prg=prg)
 
 def gen_graph():
   input_buffers = []
@@ -83,20 +84,18 @@ def run_jit(jis, all_buffers, input_buffers, var_vals):
   with Context(DEBUG=0):
     for rawbuf in all_buffers:
       if rawbuf in input_buffers: continue
-      mv = memoryview(bytearray(rawbuf.size * rawbuf.dtype.itemsize))
-      ctypes.memset(from_mv(mv), 0, len(mv))
-      rawbuf.copyin(mv)
+      rawbuf.copy_from(Buffer("PYTHON", rawbuf.nbytes, initial_value=bytes(rawbuf.nbytes)))
 
   for ei in jis: ei.run(var_vals, jit=True)
 
   with Context(DEBUG=0):
     res_buffers = []
-    for rawbuf in all_buffers: res_buffers.append(rawbuf.as_buffer())
+    for rawbuf in all_buffers: res_buffers.append(rawbuf.as_memoryview())
     return res_buffers
 
 def fuzz_graph(jis, all_buffers, input_buffers):
   ground_thruth_bufs = run_jit(jis, input_buffers, all_buffers, {})
-  ground_truth_np = [np.frombuffer(x, _to_np_dtype(all_buffers[i].dtype)) for i,x in enumerate(ground_thruth_bufs)]
+  ground_truth_np = [np.frombuffer(x, _to_np_dtype(dtypes.int)) for x in ground_thruth_bufs]
 
   for _ in range(getenv("FUZZ_GRAPH_SPLIT_RUNS", 64)):
     max_split_points = len(jis) // 3
@@ -112,7 +111,7 @@ def fuzz_graph(jis, all_buffers, input_buffers):
 
     for _ in range(getenv("FUZZ_GRAPH_SPLIT_RETRY_RUNS", 4)):
       test_bufs = run_jit(graphed_jit, input_buffers, all_buffers, {})
-      test_bufs_np = [np.frombuffer(x, _to_np_dtype(all_buffers[i].dtype)) for i,x in enumerate(test_bufs)]
+      test_bufs_np = [np.frombuffer(x, _to_np_dtype(dtypes.int)) for x in test_bufs]
       for i in range(len(ground_thruth_bufs)): np.testing.assert_equal(ground_truth_np[i], test_bufs_np[i])
 
 if __name__ == "__main__":

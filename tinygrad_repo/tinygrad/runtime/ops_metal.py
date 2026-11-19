@@ -1,109 +1,38 @@
-import subprocess, pathlib, struct, ctypes, tempfile, functools, contextlib, decimal, platform
-from typing import Any, cast
-from tinygrad.helpers import prod, to_mv, getenv, round_up, cache_dir, T, init_c_struct_t, PROFILE, ProfileRangeEvent, cpu_profile, unwrap
-from tinygrad.device import Compiled, Compiler, CompileError, LRUAllocator, ProfileDeviceEvent
+from __future__ import annotations
+import subprocess, pathlib, struct, ctypes, tempfile, functools, platform, weakref, threading, array, sys
+from tinygrad.helpers import to_mv, round_up, cache_dir, unwrap, prod, dedup, to_tuple
+import tinygrad.runtime.support.objc as objc
+from tinygrad.device import Buffer, BufferStorage, BufferSpec, Allocator, Compiled, Compiler, CompileError, MMIOInterface
+from tinygrad.dtype import dtypes, AddrSpace
 from tinygrad.renderer.cstyle import MetalRenderer
-
-class objc_id(ctypes.c_void_p): # This prevents ctypes from converting response to plain int, and dict.fromkeys() can use it to dedup
-  def __hash__(self): return hash(self.value)
-  def __eq__(self, other): return self.value == other.value
-
-class objc_instance(objc_id): # method with name "new", "alloc" should be freed after use
-  def __del__(self):
-    # CPython doesn't make any guarantees about order in which globals (like `msg` or `libobjc`) are destroyed when the interpreter shuts down
-    # https://github.com/tinygrad/tinygrad/pull/8949 triggered the unlucky ordering which lead to a bunch of errors at exit
-    # TODO: Why isn't `sys.is_finalizing` working?
-    if msg is not None and libobjc is not None: msg("release")(self)
-
-class MTLResourceOptions:
-  MTLResourceCPUCacheModeDefaultCache = 0
-  MTLResourceStorageModeShared = 0 << 4
-
-class MTLPipelineOption:
-  MTLPipelineOptionNone = 0
+from tinygrad.runtime.autogen import metal
+from tinygrad.runtime.support.c import DLL
+from tinygrad.runtime.support.hcq2 import HWQueue, ccall, patch, layout_args, to_name, bufferize_buf
+from tinygrad.uop.ops import Ops, UOp, UPat, PatternMatcher, uopfunc
+from tinygrad.engine.realize import get_call_arg_uops, get_call_var_uops
 
 # 13 is requestType that metal uses to compile source code into MTLB, there aren't any docs or symbols.
 REQUEST_TYPE_COMPILE = 13
 
-libobjc = ctypes.CDLL("/usr/lib/libobjc.dylib")
-libmetal = ctypes.CDLL("/System/Library/Frameworks/Metal.framework/Metal")
 # Must be loaded for default Metal Device: https://developer.apple.com/documentation/metal/1433401-mtlcreatesystemdefaultdevice?language=objc
-ctypes.CDLL("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
-libdispatch = ctypes.CDLL("/usr/lib/libSystem.dylib") # libdispatch is part of libSystem on mac
-libobjc.objc_getClass.restype = objc_id
-libobjc.sel_registerName.restype = objc_id
-libmetal.MTLCreateSystemDefaultDevice.restype = objc_instance
-libdispatch.dispatch_data_create.restype = objc_instance
+DLL("CoreGraphics", "CoreGraphics")
 
+# FIXME: these need autogen to support objc categories
+# https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/ObjectiveC/Chapters/ocCategories.html
 @functools.cache
-def msg(selector: str, restype: type[T] = objc_id):  # type: ignore [assignment]
-  resname = libobjc.sel_registerName(selector.encode())
-  sender = libobjc["objc_msgSend"] # Using attribute access returns a new reference so setting restype is safe
-  sender.restype = restype
-  def _msg(ptr: objc_id, *args: Any) -> T: return sender(ptr, resname, *args)
-  return _msg
-
-@functools.cache
-def to_ns_str(s: str): return msg("stringWithUTF8String:", objc_instance)(libobjc.objc_getClass(b"NSString"), s.encode())
-def from_ns_str(s): return bytes(msg("UTF8String", ctypes.c_char_p)(s)).decode()
-
-def to_struct(*t: int, _type: type[ctypes._SimpleCData] = ctypes.c_ulong):
-  return init_c_struct_t(tuple([(f"field{i}", _type) for i in range(len(t))]))(*t)
-
-def wait_check(cbuf: Any):
-  msg("waitUntilCompleted")(cbuf)
-  error_check(msg("error", objc_instance)(cbuf))
-
-def cmdbuf_label(cbuf: objc_id) -> str|None: return from_ns_str(label) if (label:=msg("label", objc_id)(cbuf)).value is not None else None
-def cmdbuf_st_time(cbuf: objc_id) -> float: return cast(float, msg("GPUStartTime", ctypes.c_double)(cbuf))
-def cmdbuf_en_time(cbuf: objc_id) -> float: return cast(float, msg("GPUEndTime", ctypes.c_double)(cbuf))
-
-def error_check(error: objc_instance, error_constructor: type[Exception] = RuntimeError):
-  if error.value is None: return None
-  raise error_constructor(from_ns_str(msg("localizedDescription", objc_instance)(error)))
-
-class MetalDevice(Compiled):
-  def __init__(self, device:str):
-    self.sysdevice = libmetal.MTLCreateSystemDefaultDevice()
-    self.mtl_queue = msg("newCommandQueueWithMaxCommandBufferCount:", objc_instance)(self.sysdevice, 1024)
-    if self.mtl_queue is None: raise RuntimeError("Cannot allocate a new command queue")
-    self.mtl_buffers_in_flight: list[Any] = []
-    self.timeline_signal = msg("newSharedEvent", objc_instance)(self.sysdevice)
-    self.timeline_value = 0
-
-    Compiled.profile_events += [ProfileDeviceEvent(device)]
-
-    from tinygrad.runtime.graph.metal import MetalGraph
-    # NOTE: GitHub CI macOS runners use paravirtualized metal which is broken with graph.
-    # This can be reproduced locally with any virtualization software (like utm) that can create macOS VMs with apple's own virtualization framework.
-    super().__init__(device, MetalAllocator(self), MetalRenderer(), MetalCompiler() if getenv("METAL_DIRECT", 1) else Compiler(),
-                     functools.partial(MetalProgram, self), MetalGraph if 'virtual' not in from_ns_str(msg('name')(self.sysdevice)).lower() else None)
-
-  def synchronize(self):
-    for cbuf in self.mtl_buffers_in_flight:
-      wait_check(cbuf)
-      st, en = decimal.Decimal(cmdbuf_st_time(cbuf)) * 1000000, decimal.Decimal(cmdbuf_en_time(cbuf)) * 1000000
-      # NOTE: command buffers from MetalGraph are not profiled here
-      if PROFILE and (lb:=cmdbuf_label(cbuf)) is not None and not lb.startswith("batched"):
-        Compiled.profile_events += [ProfileRangeEvent(self.device, lb, st, en, is_copy=lb.startswith("COPY"))]
-    self.mtl_buffers_in_flight.clear()
-
-def metal_src_to_library(device:MetalDevice, src:str) -> objc_instance:
-  options = msg("new", objc_instance)(libobjc.objc_getClass(b"MTLCompileOptions"))
-  msg("setFastMathEnabled:")(options, getenv("METAL_FAST_MATH"))
-  library = msg("newLibraryWithSource:options:error:", objc_instance)(device.sysdevice, to_ns_str(src),
-                                                                      options, ctypes.byref(compileError:=objc_instance()))
-  error_check(compileError, CompileError)
-  return library
+def to_ns_str(s:str): return ctypes.cast(objc.msg("stringWithUTF8String:")(metal.NSString._objc_class_, s.encode()), metal.NSString).own()
+def checked(fn, *args): # fn(*args, &error), raised if set
+  ret = fn(*args, ctypes.byref(err:=metal.NSError()))
+  if err.value is not None: raise RuntimeError(bytes(objc.msg("UTF8String", ctypes.c_char_p)(err.localizedDescription())).decode())
+  return ret
 
 class MetalCompiler(Compiler):
   # Opening METAL after LLVM doesn't fail because ctypes.CDLL opens with RTLD_LOCAL but MTLCompiler opens it's own llvm with RTLD_GLOBAL
   # This means that MTLCompiler's llvm will create it's own instances of global state because RTLD_LOCAL doesn't export symbols, but if RTLD_GLOBAL
   # library is loaded first then RTLD_LOCAL library will just use it's symbols. On linux there is RTLD_DEEPBIND to prevent that, but on macos there
   # doesn't seem to be anything we can do.
-  with contextlib.suppress(FileNotFoundError, ModuleNotFoundError):
-    import tinygrad.runtime.autogen.llvm # noqa: F401
-  support = ctypes.CDLL("/System/Library/PrivateFrameworks/MTLCompiler.framework/MTLCompiler")
+  import tinygrad.runtime.autogen.llvm as _
+  support = DLL("MTLCompiler", "MTLCompiler")
   support.MTLCodeGenServiceCreate.restype = ctypes.c_void_p
 
   def __init__(self):
@@ -124,7 +53,7 @@ class MetalCompiler(Compiler):
 
     # no changes for compute in 2.0 - 2.4 specs, use 2.0 as default for old versions.
     macos_major = int(platform.mac_ver()[0].split('.')[0])
-    metal_version = "metal3.1" if macos_major >= 14 else "metal3.0" if macos_major >= 13 else "macos-metal2.0"
+    metal_version = "metal4.0" if macos_major >= 26 else "metal3.1" if macos_major >= 14 else "metal3.0" if macos_major >= 13 else "macos-metal2.0"
 
     # llvm will create modules.timestamp in cache path and cache compilation of metal stdlib (250ms => 8ms compilation time)
     # note that llvm won't necessarily create anything else here as apple has prebuilt versions of many standard libraries
@@ -150,82 +79,208 @@ class MetalCompiler(Compiler):
       ret = proc.wait()
       if ret: print("Disassembler Error: Make sure you have https://github.com/dougallj/applegpu cloned to tinygrad/extra/disassemblers/applegpu")
 
-class MetalProgram:
-  def __init__(self, dev:MetalDevice, name:str, lib:bytes):
-    self.dev, self.name, self.lib = dev, name, lib
-    if lib[:4] == b"MTLB":
-      # binary metal library
-      data = libdispatch.dispatch_data_create(lib, len(lib), None, None)
-      self.library = msg("newLibraryWithData:error:", objc_instance)(self.dev.sysdevice, data, ctypes.byref(error_lib:=objc_instance()))
-      error_check(error_lib)
-    else:
-      # metal source. rely on OS caching
-      try: self.library = metal_src_to_library(self.dev, lib.decode())
-      except CompileError as e: raise RuntimeError from e
-    self.fxn = msg("newFunctionWithName:", objc_instance)(self.library, to_ns_str(name))
-    descriptor = msg("new", objc_instance)(libobjc.objc_getClass(b"MTLComputePipelineDescriptor"))
-    msg("setComputeFunction:")(descriptor, self.fxn)
-    msg("setSupportIndirectCommandBuffers:")(descriptor, True)
-    self.pipeline_state = msg("newComputePipelineStateWithDescriptor:options:reflection:error:", objc_instance)(self.dev.sysdevice,
-      descriptor, MTLPipelineOption.MTLPipelineOptionNone, None, ctypes.byref(error_pipeline_creation:=objc_instance()))
-    error_check(error_pipeline_creation)
-    # cache these msg calls
-    self.max_total_threads: int = cast(int, msg("maxTotalThreadsPerThreadgroup", ctypes.c_ulong)(self.pipeline_state))
+# *****************
+# queue
 
-  def __call__(self, *bufs, global_size:tuple[int,int,int]=(1,1,1), local_size:tuple[int,int,int]=(1,1,1), vals:tuple[int, ...]=(), wait=False):
-    if prod(local_size) > self.max_total_threads:
-      exec_width = msg("threadExecutionWidth", ctypes.c_ulong)(self.pipeline_state)
-      memory_length = msg("staticThreadgroupMemoryLength", ctypes.c_ulong)(self.pipeline_state)
-      raise RuntimeError(f"local size {local_size} bigger than {self.max_total_threads} with exec width {exec_width} memory length {memory_length}")
-    command_buffer = msg("commandBuffer", objc_instance)(self.dev.mtl_queue)
-    encoder = msg("computeCommandEncoder", objc_instance)(command_buffer)
-    msg("setComputePipelineState:")(encoder, self.pipeline_state)
-    for i,a in enumerate(bufs): msg("setBuffer:offset:atIndex:")(encoder, a.buf, a.offset, i)
-    for i,a in enumerate(vals, start=len(bufs)): msg("setBytes:length:atIndex:")(encoder, bytes(ctypes.c_int(a)), 4, i)
-    msg("dispatchThreadgroups:threadsPerThreadgroup:")(encoder, to_struct(*global_size), to_struct(*local_size))
-    msg("endEncoding")(encoder)
-    msg("setLabel:")(command_buffer, to_ns_str(self.name)) # TODO: is this always needed?
-    msg("commit")(command_buffer)
-    self.dev.mtl_buffers_in_flight.append(command_buffer)
-    if wait:
-      wait_check(command_buffer)
-      return cmdbuf_en_time(command_buffer) - cmdbuf_st_time(command_buffer)
+HANDLES = ("queue", "event", "fence", "resources", "count")
+MSGSEND, SELNAME = [metal.dll.bind(ctypes.c_void_p)(f) for f in (metal.dll.objc_msgSend, metal.dll.sel_registerName)]
 
-class MetalBuffer:
-  def __init__(self, buf:Any, size:int, offset=0): self.buf, self.size, self.offset = buf, size, offset
+# the slot of a handle of the device
+def mtl_handle(d, name:str) -> UOp:
+  return UOp.alloc((len(HANDLES),), dtypes.uint64, 0, device=to_tuple(d)[0]).rtag(to_name(to_tuple(d)[0], "handles"))[(i:=HANDLES.index(name)):i+1]
 
-class MetalAllocator(LRUAllocator[MetalDevice]):
-  def _alloc(self, size:int, options) -> MetalBuffer:
-    if options.external_ptr: return MetalBuffer(objc_id(options.external_ptr), size)
+@uopfunc
+def mtl_send(obj:UOp, sel:UOp, a:UOp, b:UOp, c:UOp, out:UOp|None=None) -> UOp: # objc_msgSend by the selector's name, the result to out
+  c = ccall(MSGSEND, obj, ccall(SELNAME, sel), a, b, c)
+  return (out.index(0).store(c) if out is not None else c).sink()
 
-    # Buffer is explicitly released in _free() rather than garbage collected via reference count
-    ret = msg("newBufferWithLength:options:", objc_id)(self.dev.sysdevice, ctypes.c_ulong(size), MTLResourceOptions.MTLResourceStorageModeShared)
-    if ret.value is None: raise MemoryError(f"Metal OOM while allocating {size=}")
-    return MetalBuffer(ret, size)
-  def _free(self, opaque:MetalBuffer, options):
-    if msg is not None and libobjc is not None: msg("release")(opaque.buf)
-  def _transfer(self, dest:MetalBuffer, src:MetalBuffer, sz:int, src_dev:MetalDevice, dest_dev:MetalDevice):
-    dest_dev.synchronize()
-    src_command_buffer = msg("commandBuffer", objc_instance)(src_dev.mtl_queue)
-    encoder = msg("blitCommandEncoder", objc_instance)(src_command_buffer)
-    msg("copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:")(encoder, src.buf, ctypes.c_ulong(src.offset),
-        dest.buf, ctypes.c_ulong(dest.offset), ctypes.c_ulong(sz))
-    msg("endEncoding")(encoder)
-    if src_dev != dest_dev:
-      msg("encodeSignalEvent:value:")(src_command_buffer, src_dev.timeline_signal, src_dev.timeline_value)
-      dest_command_buffer = msg("commandBuffer", objc_instance)(dest_dev.mtl_queue)
-      msg("encodeWaitForEvent:value:")(dest_command_buffer, src_dev.timeline_signal, src_dev.timeline_value)
-      msg("commit")(dest_command_buffer)
-      dest_dev.mtl_buffers_in_flight.append(dest_command_buffer)
-      src_dev.timeline_value += 1
-    msg("setLabel:")(src_command_buffer, to_ns_str(f"COPY {src_dev.device} -> {dest_dev.device}"))
-    msg("commit")(src_command_buffer)
-    src_dev.mtl_buffers_in_flight.append(src_command_buffer)
-  def _cp_mv(self, dst, src, prof_desc):
-    with cpu_profile(prof_desc, self.dev.device, is_copy=True): dst[:] = src
-  def _as_buffer(self, src:MetalBuffer) -> memoryview:
+def mtl_msg(obj:UOp, sel:str, *args:UOp|int, out:UOp|None=None) -> UOp:
+  words = [UOp.const(a, dtypes.uint64) if isinstance(a, int) else a for a in (*args, 0, 0, 0)][:3] # the extra args are ignored
+  return mtl_send(obj.index(0).load(), UOp(Ops.BINARY, arg=sel.encode() + b"\0").index(0), *words, out=out)
+
+@uopfunc
+def mtl_run(icb:UOp, value:UOp, first:UOp|int, count:int, last:bool, q:MetalQueue, stamp:UOp|None=None) -> UOp:
+  cmds, hdr, devs, dev = q.cmds, round_up(q.nbytes, 8) + 24, q.devs, q.dev # a command buffer for the commands [first, first + count)
+  cb, enc = [UOp.alloc((1,), dtypes.uint64, 0, device=devs[0]).rtag(t) for t in ("mtl_cb", "mtl_enc")]
+  fence, event = [mtl_handle(devs, h).index(0).load() for h in ("fence", "event")]
+  c = mtl_msg(mtl_handle(devs, "queue"), "commandBuffer", out=cb)
+  c = mtl_msg(cb.after(c), "computeCommandEncoder", out=enc)
+  c = mtl_msg(enc.after(c), "waitForFence:", fence)
+  if dev.residency.value is None: # no residency set: declare the buffers
+    c = mtl_msg(enc.after(c), "useResources:count:usage:", *[mtl_handle(devs, h).index(0).load() for h in ("resources", "count")], 3)
+
+  # before apple9 the encoder must use the pipelines
+  if not dev.arch.startswith("Apple") or int(dev.arch[5:]) < 9:
+    r = UOp.range(len(dedup(c[:2] for c in cmds)), next(UOp.unique_num), dtype=dtypes.uint64)
+    c = mtl_msg(enc.after(c), "setComputePipelineState:", icb.bitcast(dtypes.uint64).index(hdr // 8 + 1 + len(cmds) + r).load())
+    c = mtl_msg(enc.after(c), "dispatchThreadgroups:threadsPerThreadgroup:", icb.index(hdr - 24), icb.index(hdr - 24)).end(r)
+
+  c = mtl_msg(enc.after(c), "executeCommandsInBuffer:withRange:", icb.bitcast(dtypes.uint64).index(hdr // 8).load(), first, count)
+  c = mtl_msg(enc.after(c), "updateFence:", fence)
+  c = mtl_msg(enc.after(c), "endEncoding")
+
+  if stamp is not None: # write meta to collect timestamps: [command buffer, 0] until synchronize reads its times. MTL4 solves that dance
+    c = stamp.after(c).index(3).store(0)
+    c = stamp.after(c).index(1).store(cb.after(c).index(0).load())
+  if last: c = mtl_msg(cb.after(c), "encodeSignalEvent:value:", event, value)
+  return mtl_msg(cb.after(c), "commit").sink()
+
+class MetalQueue(HWQueue):
+  dev:MetalDevice
+  def __init__(self, submit:UOp):
+    super().__init__(submit)
+    self.rows, self.cmds, self.sizes, self.stamps, self.nbytes = list[tuple[int, UOp]](), list[tuple](), list[tuple[int, int]](), list[UOp](), 0
+
+  def exec(self, call:UOp, prg:UOp):
+    bufs, vals, obj = get_call_arg_uops(call), get_call_var_uops(call, prg), prg.to_elf()
+    args = [bufs[i].getaddr(self.devs) for i in prg.arg.globals] + [v.ccast(var.dtype) for v, var in zip(vals, prg.arg.vars)]
+    self.rows += (rows:=layout_args(args, off:=round_up(self.nbytes, 256)))
+    self.nbytes = max([o + w.dtype.itemsize for o, w in rows], default=off + 8)
+
+    # symbolic sizes, set on the command at run time
+    dims = (*prg.arg.global_size, *prg.arg.local_size)
+    if any(isinstance(d, UOp) for d in dims):
+      self.sizes.append((len(self.cmds), at:=round_up(self.nbytes, 8)))
+      self.rows += layout_args([UOp.const(d, dtypes.uint64) for d in dims], at)
+      self.nbytes = at + 48
+    self.cmds.append((obj.lib, obj.name, tuple(1 if isinstance(d, UOp) else int(d) for d in dims), off))
+
+  def wait(self, dst:UOp, val:UOp, eq=False): pass # the fence orders the queue
+  def timestamp(self, dst:UOp): self.stamps.append(dst)
+  def signal(self, dst:UOp, val:UOp): self.value = val
+
+  def submit(self, cmdbuf:UOp) -> UOp:
+    n, zero, pipes = len(self.cmds), round_up(self.nbytes, 8), dedup(c[:2] for c in self.cmds)
+    tag = (self.dev.tag("mtl_icb"), tuple(self.cmds), zero + 24)
+    buf = UOp.alloc((zero + 24 + 8 * (1 + n + len(pipes)),), dtypes.uint8, device=self.devs[0]).rtag(tag).after(*self.deps)
+    icb = patch(buf, self.rows + [(zero + 8 * i, UOp.const(0, dtypes.uint64)) for i in range(3)])
+
+    # symbolic sizes
+    for ci, off in self.sizes:
+      cmd = icb.bitcast(dtypes.uint64)[zero // 8 + 4 + ci:zero // 8 + 5 + ci]
+      icb = icb.after(mtl_msg(cmd, "concurrentDispatchThreadgroups:threadsPerThreadgroup:", icb.index(off), icb.index(off + 24)))
+
+    # collect timestamps using cmdbuf metrics, so sep cmdbufs
+    if not self.stamps: return mtl_run(icb, self.value, 0, n, True, self)
+    slots, r = self.stamps[0].src[0], UOp.range(n - 1, next(UOp.unique_num), dtype=dtypes.uint64) # slots: [signal, timeline, [x, cb, x, end]...]
+    if n > 1: icb = icb.after(mtl_run(icb.after(r), self.value, r, 1, False, self, slots.shrink(((4 + 4 * r, 8 + 4 * r),))).end(r))
+    return mtl_run(icb, self.value, n - 1, 1, True, self, slots.shrink(((4 * n, 4 * n + 4),)))
+
+# *****************
+# device
+
+class MetalAllocator(Allocator['MetalDevice']):
+  def _alloc(self, size:int, options:BufferSpec) -> BufferStorage:
+    mtl = metal.MTLBuffer(options.external_ptr) if options.external_ptr else \
+          self.dev.sysdevice.newBufferWithLength_options(size, metal.MTLResourceStorageModeShared)
+    if mtl.value is None: raise MemoryError(f"Metal OOM while allocating {size=}")
+    self.dev.mark_resident(mtl, True)
+    return BufferStorage(mtl.gpuAddress(), mtl, MMIOInterface(c, size) if (c:=mtl.contents()) else None)
+  def _free(self, storage:BufferStorage, options:BufferSpec): # metal doesn't track what a kernel reaches
     self.dev.synchronize()
-    return to_mv(cast(int, msg("contents", objc_id)(src.buf).value), src.size + src.offset)[src.offset:]
-  def _copyin(self, dest:MetalBuffer, src:memoryview): self._cp_mv(self._as_buffer(dest), src, "TINY -> METAL")
-  def _copyout(self, dest:memoryview, src:MetalBuffer): self._cp_mv(dest, self._as_buffer(src), "METAL -> TINY")
-  def _offset(self, buf:MetalBuffer, size:int, offset:int): return MetalBuffer(buf.buf, size, offset)
+    self.dev.mark_resident(storage.meta, False)
+    storage.meta.retain = False
+    storage.meta.release()
+  def _offset(self, buf:int, size:int, offset:int) -> int: return buf + offset
+
+class MetalDevice(Compiled):
+  has_copy_queue = False
+  pm_encode = PatternMatcher([
+    (UPat(Ops.CALL, src=(UPat.custom_function("submit_metal_compute"), UPat()), name="s"), lambda s: MetalQueue(s).encode()),
+  ])
+  pm_lower = PatternMatcher([
+    (UPat(Ops.PARAM, name="p").f(Ops.AFTER, allow_any_len=True, name="t").index(UPat.const(0)).load(), lambda p, t: None if p.arg.name != "tl" else \
+     (r:=UOp.placeholder((1,), dtypes.uint64, None, AddrSpace.REG)).after(mtl_msg(mtl_handle(p.device, "event").after(t), "signaledValue", out=r))[0])
+  ])
+
+  def __init__(self, device:str=""):
+    self.sysdevice = metal.MTLCreateSystemDefaultDevice()
+
+    # queue allocation
+    self.queue = self.sysdevice.newCommandQueueWithMaxCommandBufferCount(1024)
+    if self.queue.value is None: raise RuntimeError("Cannot allocate a new command queue")
+
+    # try to use residency set when supported
+    rsd = ctypes.cast(objc.msg("new", clsmeth=True)(metal.MTLResidencySetDescriptor), metal.MTLResidencySetDescriptor)
+    self.residency = self.sysdevice.newResidencySetWithDescriptor_error(rsd, None)
+    if self.residency.value is not None: self.queue.addResidencySet(self.residency)
+
+    self.resources, self.table = list[int](), (ctypes.c_uint64 * 1)()
+    self.event, self.fence = self.sysdevice.newSharedEvent(), self.sysdevice.newFence()
+    self.icbs, self.profile_slots = weakref.WeakKeyDictionary[Buffer, tuple](), weakref.WeakSet[Buffer]()
+
+    # https://developer.apple.com/documentation/metal/mtlgpufamily
+    def check_family(f): return next(filter(self.sysdevice.supportsFamily, reversed([v for v, nm in metal.enum_MTLGPUFamily.items() if f in nm])), 0)
+    super().__init__(device, MetalAllocator(self), [MetalRenderer], None,
+                     arch=metal.enum_MTLGPUFamily[check_family("Apple") or check_family("Mac")][12:])
+    Compiled.pm_bufferize += PatternMatcher([
+      (UPat(Ops.ALLOC, tag=self.tag("handles")), lambda d=self: d.handles),
+      (UPat(Ops.ALLOC, tag="slots", name="b"), # with stamps
+       lambda b, d=self: d.new_slots(b.max_numel()) if b.device == d.device and b.max_numel() > 4 else None),
+      (UPat(Ops.ALLOC, name="b"), lambda ctx, b, d=self:
+       d.new_icb(bufferize_buf(ctx, b.rtag(None)).buffer, *b.tag[1:]) if isinstance(b.tag, tuple) and b.tag[0] == d.tag("mtl_icb") else None)])
+
+  @functools.cached_property
+  def handles(self) -> Buffer:
+    vals = [self.queue.value, self.event.value, self.fence.value, ctypes.addressof(self.table), len(self.resources)]
+    return Buffer(self.host, len(vals) * 8, initial_value=struct.pack(f"{len(vals)}Q", *vals))
+
+  def mark_resident(self, mtl:metal.MTLBuffer, add:bool):
+    if self.residency.value is not None:
+      objc.msg("addAllocation:" if add else "removeAllocation:", None, [objc.id_])(self.residency, mtl)
+      return objc.msg("commit", None)(self.residency)
+
+    self.resources.append(unwrap(mtl.value)) if add else self.resources.remove(unwrap(mtl.value))
+    self.table = (ctypes.c_uint64 * max(len(self.resources), 1))(*self.resources)
+
+    # update sels table
+    if "handles" in self.__dict__: self.handles.host.view(fmt='Q')[3:5] = array.array('Q', [ctypes.addressof(self.table), len(self.resources)])
+
+  def new_slots(self, n:int) -> Buffer:
+    self.profile_slots.add(buf:=Buffer(self.host, n * 8, initial_value=bytes(8 * n)))
+    return buf
+
+  @functools.cache
+  def pipeline(self, lib:bytes, name:str) -> metal.MTLComputePipelineState:
+    library = checked(self.sysdevice.newLibraryWithData_error, objc.dispatch_data_create(lib, len(lib), None, None))
+    descriptor = metal.MTLComputePipelineDescriptor.new()
+    descriptor.setComputeFunction(library.newFunctionWithName(to_ns_str(name)))
+    descriptor.setSupportIndirectCommandBuffers(True)
+    return checked(self.sysdevice.newComputePipelineStateWithDescriptor_options_reflection_error, descriptor, metal.MTLPipelineOptionNone, None)
+
+  def new_icb(self, buf:Buffer, cmds:tuple[tuple[bytes, str, tuple[int, ...], int], ...], header:int) -> Buffer:
+    pipes = dedup(c[:2] for c in cmds)
+    desc = metal.MTLIndirectCommandBufferDescriptor.new()
+    desc.setCommandTypes(metal.MTLIndirectCommandTypeConcurrentDispatch)
+    desc.setMaxKernelBufferBindCount(1)
+    icb = self.sysdevice.newIndirectCommandBufferWithDescriptor_maxCommandCount_options(desc, max(len(cmds), 1), 0)
+    if icb.value is None: raise RuntimeError("create indirect command buffer failed, does your system support this?")
+    commands = [icb.indirectComputeCommandAtIndex(i).own() for i in range(len(cmds))]
+    for cmd, (lib, name, dims, off) in zip(commands, cmds):
+      cmd.setComputePipelineState(state:=self.pipeline(lib, name))
+      if prod(dims[3:]) > (mx:=state.maxTotalThreadsPerThreadgroup()): raise RuntimeError(f"local size {dims[3:]} bigger than {mx}")
+      cmd.setKernelBuffer_offset_atIndex(buf.meta, buf.offset + off, 0)
+      cmd.concurrentDispatchThreadgroups_threadsPerThreadgroup(metal.MTLSize(*dims[:3]), metal.MTLSize(*dims[3:]))
+      cmd.setBarrier()
+    buf.host.view(fmt='Q')[header // 8:] = array.array('Q', [icb.value, *[c.value for c in commands], *[self.pipeline(*p).value for p in pipes]])
+    self.icbs[buf] = (icb, commands)
+    return buf
+
+  def _wait_signal(self, sig:MMIOInterface|memoryview, value:int, timeout:int|None=None):
+    if sys.is_finalizing(): return # the event doesn't wake at exit
+    wait = objc.msg("waitUntilSignaledValue:timeoutMS:", ctypes.c_bool, [ctypes.c_uint64, ctypes.c_uint64])
+    if not wait(self.event, value, int(self.wait_timeout_ms)): raise RuntimeError(f"{self.device} signal wait timed out")
+
+  def synchronize(self, timeout:int|None=None):
+    for buf in list(self.profile_slots): # pending: [command buffer, 0]
+      slots = buf.host.view(fmt='Q')
+      for start in range(5, buf.nbytes // 8, 4):
+        if slots[start] and not slots[start + 2]:
+          (cb:=metal.MTLCommandBuffer(slots[start])).waitUntilCompleted()
+          slots[start], slots[start + 2] = int(cb.GPUStartTime() * 1e9), int(cb.GPUEndTime() * 1e9)
+
+    super().synchronize(timeout)
+    if (pool:=getattr(pools, "pool", None)) is not None: objc.lib.objc_autoreleasePoolPop(pool)
+    pools.pool = objc.lib.objc_autoreleasePoolPush()
+
+pools = threading.local()
