@@ -5,6 +5,9 @@ on:
     branches: [forester-2026-agnos19-working]
     paths:
       - 'integration/**'
+      - 'openpilot/selfdrive/ui/sunnypilot/layouts/settings/software.py'
+      - 'openpilot/system/updated/updated.py'
+      - 'openpilot/common/params_keys.h'
       - 'openpilot/sunnypilot/models/forester_catalog.py'
       - 'openpilot/sunnypilot/models/forester_pinned_qcom_v25.json'
       - 'openpilot/sunnypilot/models/fetcher.py'
