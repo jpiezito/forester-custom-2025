@@ -48,9 +48,7 @@ jobs:
           # Earlier source bootstrap used plain git add, which silently skipped
           # the ignored built executables, compiled capnp and tinygrad files.
           # Bring back *only absent paths*. Never overwrite our private patches.
-          rsync -a --ignore-existing \\
-            --exclude='/.git/' --exclude='/.github/' \\
-            pinned-tizi-native/ ./
+          rsync -a --ignore-existing --exclude='/.git/' --exclude='/.github/' pinned-tizi-native/ ./
           test -s openpilot/system/camerad/camerad
           test -s openpilot/selfdrive/pandad/pandad
           test -s openpilot/selfdrive/modeld/models/driving_tinygrad.pkl
