@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 from pathlib import Path
+import posixpath
 import tarfile
 
 MODEL_SHA256 = {
@@ -52,16 +53,18 @@ def verify_archive(archive_path: Path) -> None:
       if not path or path == ".":
         continue
       parts = Path(path).parts
-      if path.startswith("/") or ".." in parts or member.issym() or member.islnk():
-        # A complete prebuilt can contain legitimate symlinks in upstream
-        # Python packages; reject traversal or links only outside release root.
-        if path.startswith("/") or ".." in parts:
-          raise ValueError(f"Unsafe archive path: {path}")
-        if member.issym() or member.islnk():
-          # Symlinks must not be used for any artifact we verify.
-          if path in REQUIRED:
-            raise ValueError(f"Required binary cannot be a symlink: {path}")
-          continue
+      if path.startswith("/") or ".." in parts:
+        raise ValueError(f"Unsafe archive path: {path}")
+      if member.issym() or member.islnk():
+        # Preserve legitimate release symlinks, but reject links escaping the
+        # archive's root and links replacing any required native asset.
+        if path in REQUIRED:
+          raise ValueError(f"Required binary cannot be a symlink: {path}")
+        target = member.linkname
+        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), target)) if member.issym() else posixpath.normpath(target)
+        if target.startswith("/") or resolved == ".." or resolved.startswith("../"):
+          raise ValueError(f"Unsafe archive link: {path} -> {target}")
+        continue
 
       if not member.isfile() or path not in REQUIRED:
         continue
