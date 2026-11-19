@@ -28,6 +28,37 @@ jobs:
           submodules: false
           persist-credentials: false
 
+      - name: Checkout pinned official precompiled TIZI runtime
+        uses: actions/checkout@v4
+        with:
+          repository: sunnypilot/sunnypilot
+          ref: f94831f5532925f9db3319e9a978cc08c09b65b1
+          path: pinned-tizi-native
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Restore native compiled outputs omitted by source import
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f pinned-tizi-native/prebuilt
+          grep -q 'AGNOS_VERSION="19.9"' pinned-tizi-native/launch_env.sh
+          # Earlier source bootstrap used plain git add, which silently skipped
+          # the ignored built executables, compiled capnp and tinygrad files.
+          # Bring back *only absent paths*. Never overwrite our private patches.
+          rsync -a --ignore-existing \\
+            --exclude='/.git/' --exclude='/.github/' \\
+            pinned-tizi-native/ ./
+          test -s openpilot/system/camerad/camerad
+          test -s openpilot/selfdrive/pandad/pandad
+          test -s openpilot/selfdrive/modeld/models/driving_tinygrad.pkl
+          test -s openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl
+          test -s openpilot/common/libparams_c.so
+          test -s msgq_repo/msgq/ipc_pyx.so
+          echo 'Restored missing pinned TIZI native assets without overwriting Forester source.'
+
       - name: Verify exact operating system and existing Qualcomm prebuilt
         shell: bash
         run: |
@@ -178,6 +209,7 @@ jobs:
           set -euo pipefail
           name="forester-tizi-agnos19.9-prebuilt-candidate"
           tar --exclude='./.git' --exclude='./.github' \
+              --exclude='./pinned-tizi-native' \
               --exclude='./sl-model-downloads.tsv' \
               --exclude='./integration/tests/__pycache__' \
               -czf "$RUNNER_TEMP/${name}.tar.gz" -C "$GITHUB_WORKSPACE" .
