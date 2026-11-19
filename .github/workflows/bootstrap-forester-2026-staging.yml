@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: sunnypilot/sunnypilot
-          ref: f94831f
+          ref: f94831f5532925f9db3319e9a978cc08c09b65b1
           path: staging
           persist-credentials: false
           lfs: false
@@ -41,7 +41,7 @@ jobs:
           set -euo pipefail
           test "$(git -C target branch --show-current)" = forester-2026-tizi-staging-integration
           UPSTREAM_SHA="$(git -C staging rev-parse HEAD)"
-          case "$UPSTREAM_SHA" in f94831f*) ;; *) echo "::error::Wrong upstream staging revision: $UPSTREAM_SHA"; exit 1;; esac
+          test "$UPSTREAM_SHA" = "f94831f5532925f9db3319e9a978cc08c09b65b1" || { echo "::error::Wrong upstream staging revision: $UPSTREAM_SHA"; exit 1; }
           grep -q 'AGNOS_VERSION="19.9"' staging/launch_env.sh
           test -s staging/openpilot/selfdrive/monitoring/dmonitoringd.py
           test -s staging/openpilot/selfdrive/monitoring/policy.py
