@@ -1,5 +1,5 @@
 {
-  "status": "2026-agnos19-bootstrap-workflow-created-source-assembly-unverified-not-installable",
+  "status": "2026-source-imported-legacy-2025-dm-adapter-and-subaru-tests-added-model-archive-pending-not-installable",
   "device": "tizi",
   "agnos": "19.9",
   "base": {
@@ -43,6 +43,24 @@
         "camera and model initialize on TIZI AGNOS 19.9",
         "failure of monitoring does not silently bypass safety"
       ]
+    },
+    "implementation": {
+      "source_reference_imported": true,
+      "legacy_alert_schema_adapter": "integration/2025dm/schema_adapter.py (inactive)",
+      "schema_adapter_tests": "integration/tests/test_legacy_dm_adapter.py",
+      "original_model": {
+        "path": "integration/2025dm/models/dmonitoring_model.onnx",
+        "sha256": "50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb",
+        "size": 7196502,
+        "archive_workflow": ".github/workflows/forester-vendor-2025-dm-model.yml",
+        "archival_verified": false
+      },
+      "outstanding": [
+        "Port 2025 neural-network runner to AGNOS19.9 GPU/cabin camera pipeline",
+        "Ensure 2025 readyProb/notReadyProb are produced; 2026 model does not emit them",
+        "Hook original 2025 monitoring logic into 2026 capnp and consumers",
+        "Test warnings, persistent lockouts, camera failure and Subaru steering safety on real hardware"
+      ]
     }
   },
   "subaru": {
@@ -54,7 +72,16 @@
       "EPS fault handback",
       "Stop-and-Go safety and CAN allowlists",
       "Panda H7 safety"
-    ]
+    ],
+    "alignment": {
+      "controller": "AST-identical to mpurnell1, whitespace-only variation",
+      "stop_and_go": "byte-identical to mpurnell1",
+      "preserved_2026_changes": [
+        "SubaruFlags.HAS_BSM",
+        "alphaLongitudinalAvailable=False pending newer speed-based limits"
+      ],
+      "tests": "integration/tests/test_subaru_mpurnell_alignment.py"
+    }
   },
   "safety": {
     "auto_updates": false,
@@ -66,5 +93,9 @@
     "forester-frozen-candidate",
     "forester-agnos19-compat-experiment",
     "MICI"
-  ]
+  ],
+  "tests": {
+    "workflow": ".github/workflows/forester-2026-agnos19-tests.yml",
+    "result": "not independently confirmed yet"
+  }
 }
