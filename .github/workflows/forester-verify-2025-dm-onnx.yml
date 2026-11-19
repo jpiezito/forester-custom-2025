@@ -1,0 +1,103 @@
+name: Validate original 2025.002.000 driver monitoring ONNX model
+
+on:
+  push:
+    branches: [forester-2026-agnos19-working]
+    paths:
+      - 'integration/2025dm/models/dmonitoring_model.onnx'
+      - 'integration/tests/test_forester_2025_dm_assets.py'
+      - '.github/workflows/forester-verify-2025-dm-onnx.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-original-2025-model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout our privately owned 2025 DM model and TIZI code
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Validate network byte-for-byte
+        run: |
+          set -euo pipefail
+          test "$(stat -c %s integration/2025dm/models/dmonitoring_model.onnx)" = 7196502
+          echo '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb  integration/2025dm/models/dmonitoring_model.onnx' | sha256sum -c -
+          python3 -m unittest integration.tests.test_forester_2025_dm_assets -v
+
+      - name: Install CPU-only ONNX inspection and inference dependencies
+        run: python3 -m pip install --disable-pip-version-check 'onnx>=1.17,<2' 'onnxruntime>=1.20,<2' 'numpy>=1.26,<3'
+
+      - name: Validate graph topology and run an off-device synthetic input
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          from math import prod
+          from pathlib import Path
+          import numpy as np
+          import onnx
+          import onnxruntime as ort
+
+          path = Path('integration/2025dm/models/dmonitoring_model.onnx')
+          graph = onnx.load(str(path))
+          onnx.checker.check_model(graph, full_check=True)
+          info = {
+            'source_ref': 'sunnypilot/sunnypilot v2025.002.000',
+            'sha256': '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb',
+            'static_graph_checked': True,
+            'inputs': [],
+            'outputs': [],
+            'cpu_synthetic_inference': False,
+            'tizi_qcom_compatible': 'not yet tested',
+          }
+
+          options = ort.SessionOptions()
+          options.intra_op_num_threads = 2
+          session = ort.InferenceSession(str(path), sess_options=options, providers=['CPUExecutionProvider'])
+          for inp in session.get_inputs():
+            info['inputs'].append({'name': inp.name, 'shape': inp.shape, 'type': inp.type})
+          for out in session.get_outputs():
+            info['outputs'].append({'name': out.name, 'shape': out.shape, 'type': out.type})
+          print('INPUTS:', info['inputs'])
+          print('OUTPUTS:', info['outputs'])
+
+          feeds = {}
+          for inp in session.get_inputs():
+            # The historical ONNX only supports single-frame camera luminance
+            # and the 3-angle calibration tensor. Inputs must be float32.
+            if inp.type != 'tensor(float)':
+              raise ValueError(f'Unexpected 2025 model input type: {inp.name} {inp.type}')
+            shape = []
+            for d in inp.shape:
+              if isinstance(d, int) and d > 0:
+                shape.append(d)
+              else:
+                shape.append(1)
+            feeds[inp.name] = np.zeros(shape, dtype=np.float32)
+          outs = session.run(None, feeds)
+          total = sum(np.asarray(x).size for x in outs)
+          if total != 596:
+            raise ValueError(f'Historical 2025 source expects 596 float outputs, got {total}')
+          if not all(np.isfinite(x).all() for x in outs):
+            raise ValueError('Historical 2025 model produced non-finite synthetic outputs')
+          info['cpu_synthetic_inference'] = True
+          info['output_elements'] = total
+          Path('2025-DM-MODEL-VALIDATION.json').write_text(json.dumps(info, indent=2, default=str) + '\n')
+          print('PASS: original 2025 ONNX graph parses and produces exactly 596 finite outputs on synthetic CPU data.')
+          PY
+
+      - name: Upload graph and inference report
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forester-Original-2025-DM-Graph-Validation
+          path: 2025-DM-MODEL-VALIDATION.json
+          retention-days: 90
+          if-no-files-found: error
