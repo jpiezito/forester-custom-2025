@@ -44,6 +44,27 @@ def verify_2025_only(*, require_qcom_smoke: bool = False, root: Path = ROOT) -> 
 
   if current_policy.exists() or current_network.exists():
     raise ValueError("2026 DM policy or neural model still present: NOT a 2025-only build")
+  if (root / "openpilot/selfdrive/monitoring/test_monitoring.py").exists():
+    raise ValueError("Retired 2026 DM policy tests were restored into the exclusive branch")
+  # Audit executable monitoring entrypoints and their original-policy adapter.
+  # The 2026 cereal/UI transport is retained only to deliver 2025 events;
+  # it is not allowed to make independent monitoring policy decisions.
+  forbidden_active = (
+    "from openpilot.selfdrive.monitoring.policy import",
+    "selfdrive.monitoring.policy.DriverMonitoring",
+    "_VISION_POLICY_ALERT_3_TIMEOUT",
+    "_WHEELTOUCH_POLICY_ALERT_3_TIMEOUT",
+    "forester_red_streak_frames",
+  )
+  for file in (monitor, modeld, old_policy,
+               root / "openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py"):
+    src = file.read_text()
+    for token in forbidden_active:
+      if token in src:
+        raise ValueError(f"2026 DM implementation reference in {file.relative_to(root)}: {token}")
+  adapter_src = (root / "openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py").read_text()
+  if '"noResponseForceDecel": False,' not in adapter_src:
+    raise ValueError("2026 deceleration policy was reintroduced in the original 2025 adapter")
   if not monitor.is_file() or not modeld.is_file():
     raise ValueError("Original 2025 monitor/model entrypoints are missing")
 
@@ -73,6 +94,8 @@ def verify_2025_only(*, require_qcom_smoke: bool = False, root: Path = ROOT) -> 
     "original_2025_onnx_sha256": SHA_2025,
     "2026_monitoring_policy_removed": True,
     "2026_monitoring_model_removed": True,
+    "2026_monitoring_tests_removed": True,
+    "2026_red_alert_timer_absent": True,
     "2025_model_compiled_and_smoke_tested": False,
   }
 
