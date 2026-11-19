@@ -59,6 +59,19 @@ jobs:
           export PYTHONPATH="$PWD"
           scons -j2 --minimal
 
+      - name: Compile and verify historical Panda H7 firmware without flashing
+        run: |
+          set -euo pipefail
+          source /etc/profile
+          source "$HOME/venv/bin/activate"
+          cd "$GITHUB_WORKSPACE/forester/panda"
+          # These targets are declared in the frozen panda/SConscript.
+          # Build artifacts only: never flash Panda or modify device firmware.
+          scons -Q -j2 board/obj/panda_h7.bin.signed board/obj/bootstub.panda_h7.bin
+          test -s board/obj/panda_h7.bin.signed
+          test -s board/obj/bootstub.panda_h7.bin
+          sha256sum board/obj/panda_h7.bin.signed board/obj/bootstub.panda_h7.bin
+
       - name: Verify actual compiled 2025 Panda safety and Subaru SnG gate
         run: |
           set -euo pipefail
