@@ -1,0 +1,74 @@
+name: Import pinned Sunnypilot release-tizi into private 2026 integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bootstrap-forester-2026-release-tizi.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forester-2026-release-tizi-import
+  cancel-in-progress: false
+
+jobs:
+  pinned-release-import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout private integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2026-tizi-release-integration
+          path: target
+          persist-credentials: true
+
+      - name: Checkout pinned official Sunnypilot TIZI release source
+        uses: actions/checkout@v4
+        with:
+          repository: sunnypilot/sunnypilot
+          ref: 6a17f75c6bcb67c85f252a1acc342d94d5b8a4d2
+          path: release_source
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Confirm source identity and native OS requirement
+        run: |
+          set -euo pipefail
+          test "$(git -C target branch --show-current)" = forester-2026-tizi-release-integration
+          test "$(git -C release_source rev-parse HEAD)" = "6a17f75c6bcb67c85f252a1acc342d94d5b8a4d2"
+          grep -q 'AGNOS_VERSION="18.4"' release_source/launch_env.sh
+          test -s release_source/selfdrive/monitoring/policy.py
+          test -s release_source/selfdrive/monitoring/dmonitoringd.py
+          test -s target/docs/FORESTER-2026-TIZI-PINNED-INTEGRATION.json
+
+      - name: Import exact release baseline into isolated branch
+        run: |
+          set -euo pipefail
+          rsync -a --delete \
+            --exclude='/.git/' \
+            --exclude='/.github/' \
+            --exclude='/docs/FORESTER-2026-TIZI-PINNED-INTEGRATION.json' \
+            release_source/ target/
+          test -s target/selfdrive/monitoring/policy.py
+          test -s target/docs/FORESTER-2026-TIZI-PINNED-INTEGRATION.json
+          echo 'Imported upstream release source. 2025 DM replacement is NOT yet applied.'
+
+      - name: Commit only to private release integration branch
+        run: |
+          set -euo pipefail
+          cd target
+          git add -A
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git diff --cached --quiet; then
+            echo 'Identical pinned release tree already present'
+          else
+            git commit -m 'Import pinned release-tizi source 6a17f75c6bcb67c85f252a1acc342d94d5b8a4d2'
+            git push origin HEAD:refs/heads/forester-2026-tizi-release-integration
+          fi
+          echo 'Imported source only: no firmware flash or installation'
