@@ -1,11 +1,11 @@
 {
-  "status": "integration-scaffold-not-installable",
+  "status": "2026-staging-import-pending-not-installable",
   "device": "tizi",
   "agnos": "19.9",
   "base": {
     "repository": "sunnypilot/sunnypilot",
-    "ref": "f94831f",
-    "source_directory": "openpilot",
+    "ref": "f94831f5532925f9db3319e9a978cc08c09b65b1",
+    "source_directory": "repository root (openpilot/ Python package is nested)",
     "version": "2026.003.000",
     "branch": "staging"
   },
