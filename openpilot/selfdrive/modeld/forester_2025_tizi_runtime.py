@@ -98,8 +98,8 @@ class Original2025DMModelState:
     # Compiled historical ONNX supplies authentic ready/notReady predictions.
     self.run_model(output_buffers=self.outputs, **self.tensor_inputs)
     raw = self.outputs["outputs"].numpy().astype(np.float32).reshape(-1)
-    if raw.size != 596 or not np.all(np.isfinite(raw)):
-      raise ValueError("Original 2025 DM returned invalid predictions")
+    if raw.size != 596 or not np.all(np.isfinite(raw)) or not np.any(raw != 0):
+      raise ValueError("Original 2025 DM returned invalid or all-zero predictions")
     return raw, time.perf_counter() - start
 
   @staticmethod
