@@ -102,5 +102,14 @@
   "tests": {
     "workflow": ".github/workflows/forester-2026-agnos19-tests.yml",
     "result": "test workflow committed; results not independently confirmed"
+  },
+  "steering_configuration": {
+    "nnlc": "not requested; user does not enable it; leave optional upstream feature untouched, not a dependency or release blocker",
+    "selected": "conventional torque lateral control with mpurnell1 Subaru steering fault handling and Stop-and-Go",
+    "do_not_change": [
+      "NNLC code not modified or stripped because control inheritance uses it",
+      "Subaru CAN safety",
+      "Panda safety"
+    ]
   }
 }
