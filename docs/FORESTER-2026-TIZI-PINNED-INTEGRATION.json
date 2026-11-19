@@ -1,5 +1,5 @@
 {
-  "status": "prebuilt-candidate-packaging-preflight-checks-committed-waiting-for-github-actions-success-2025-DM-inactive",
+  "status": "verified private AGNOS19 TIZI prebuilt candidate built and permanently archived; 2025 original ONNX preserved and inspected; final DM runtime conversion and device validation pending",
   "device": "tizi",
   "agnos": "19.9",
   "base": {
@@ -53,7 +53,25 @@
         "sha256": "50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb",
         "size": 7196502,
         "archive_workflow": ".github/workflows/forester-vendor-2025-dm-model.yml",
-        "archival_verified": false
+        "archival_verified": true,
+        "model_contract": "docs/FORESTER-2025-DM-ONNX-CONTRACT.json",
+        "model_contract_ci": "https://github.com/jpiezito/forester-custom-2025/actions/runs/44469867871",
+        "original_model_tensor_shapes": {
+          "input_img": [
+            1,
+            1382400
+          ],
+          "calib": [
+            1,
+            3
+          ],
+          "outputs": [
+            1,
+            596
+          ]
+        },
+        "onnx_opset": 14,
+        "compiled_qcom_tizi_runtime_available": false
       },
       "outstanding": [
         "Port 2025 neural-network runner to AGNOS19.9 GPU/cabin camera pipeline",
@@ -65,7 +83,7 @@
       "adapter_module": "openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py",
       "preservation_tests": "integration/tests/test_legacy_dm_policy_port.py",
       "model_compatibility": "2025 readiness outputs are required; fail-closed port refuses incompatible 2026 monitoring model",
-      "activation_status": "not activated; model asset and native TIZI compatibility still unverified"
+      "activation_status": "INACTIVE: original v2025.002.000 neural runner not yet ported/compiled/tested on AGNOS 19.9 TIZI; no alteration to 2026 active driver monitoring"
     }
   },
   "subaru": {
@@ -101,7 +119,9 @@
   ],
   "tests": {
     "workflow": ".github/workflows/forester-2026-agnos19-tests.yml",
-    "result": "test workflow committed; results not independently confirmed"
+    "result": "test workflow committed; results not independently confirmed",
+    "last_green_ci_run": "https://github.com/jpiezito/forester-custom-2025/actions/runs/44470125892",
+    "status": "PASS, host source contract tests only; real Comma 3X parking/onroad tests still outstanding"
   },
   "steering_configuration": {
     "nnlc": "not requested; user does not enable it; leave optional upstream feature untouched, not a dependency or release blocker",
@@ -182,6 +202,15 @@
       "active_driver_monitoring": "2026 stock until original 2025 model runtime validated",
       "archive_contents_verification": true
     },
-    "source_test_status": "Historical policy method equality independently compared; CI execution still not confirmed"
+    "source_test_status": "Historical policy method equality independently compared; CI execution still not confirmed",
+    "first_successful_run": "https://github.com/jpiezito/forester-custom-2025/actions/runs/44468461395",
+    "private_runtime_only_successful_run": "https://github.com/jpiezito/forester-custom-2025/actions/runs/44468878050",
+    "fully_private_required_model_successful_run": "https://github.com/jpiezito/forester-custom-2025/actions/runs/44469398313",
+    "archival_release": "https://github.com/jpiezito/forester-custom-2025/releases/tag/forester-tizi-agnos19.9-prebuilt-candidate-v1",
+    "required_model_release": "https://github.com/jpiezito/forester-custom-2025/releases/tag/forester-required-spacelab-models-v1",
+    "runtime_native_assets_now_in_private_source": true,
+    "required_Space_Lab_binaries_now_in_private_release": true,
+    "run_status": "SUCCESS: complete existing 2026 runtime packaged as candidate; exact 2025 driver-monitoring policy remains INACTIVE",
+    "on_device_validated": false
   }
 }
