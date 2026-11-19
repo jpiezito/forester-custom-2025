@@ -151,9 +151,10 @@ jobs:
               -czf "$RUNNER_TEMP/${name}.tar.gz" -C "$GITHUB_WORKSPACE" .
           cd "$RUNNER_TEMP"
           sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256"
-          tar -tzf "${name}.tar.gz" | grep -Fq './prebuilt'
-          tar -tzf "${name}.tar.gz" | grep -Fq './FORESTER-PREBUILT-STATUS.txt'
-          tar -tzf "${name}.tar.gz" | grep -Fq './forester_models/SHA256SUMS'
+          # Avoid grep -q closing tar's stdout early with pipefail enabled.
+          tar -tzf "${name}.tar.gz" | grep -Fx './prebuilt'
+          tar -tzf "${name}.tar.gz" | grep -Fx './FORESTER-PREBUILT-STATUS.txt'
+          tar -tzf "${name}.tar.gz" | grep -Fx './forester_models/SHA256SUMS'
           ls -lh "${name}.tar.gz" "${name}.tar.gz.sha256"
 
       - name: Upload downloadable TIZI candidate and checksum
