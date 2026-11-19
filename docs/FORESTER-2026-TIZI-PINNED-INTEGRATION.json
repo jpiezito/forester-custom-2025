@@ -1,5 +1,5 @@
 {
-  "status": "AGNOS19.9-source-imported-SL2-SL3-pinned-31_2026-models-catalog-added-binary-archive-and-native-tests-pending-not-installable",
+  "status": "2026-agnos19-natively-compiled-runtime-confirmed-prebuilt-packager-created-unverified-2025DM-inactive",
   "device": "tizi",
   "agnos": "19.9",
   "base": {
@@ -144,5 +144,31 @@
     "native_pkl_preloaded_into_prebuilt": false,
     "nnlc_requirement": false,
     "notes": "Driver monitoring and NNLC are separate from the selectable driving models. HF URLs remain the device download source; private GitHub release archive provides future prebuilt packaging source after workflow succeeds. No vehicle install advised until build/test gates pass."
+  },
+  "packaging": {
+    "status": "packaging workflow committed; no confirmed successful artifact build yet",
+    "strategy": "Reuse original f94831f AGNOS19.9 TIZI precompiled Qualcomm binaries and package exact private fork; no local cross-compilation pretending to be native",
+    "source_prebuilt_marker_verified": true,
+    "upstream_reference_commit": "f94831f5532925f9db3319e9a978cc08c09b65b1",
+    "upstream_git_tree_binaries_verified": [
+      "openpilot/system/camerad/camerad",
+      "openpilot/selfdrive/pandad/pandad",
+      "msgq_repo/msgq/ipc_pyx.so",
+      "openpilot/common/libparams_c.so",
+      "openpilot/selfdrive/modeld/models/driving_tinygrad.pkl",
+      "openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl",
+      "panda/board/obj/panda_h7/main.bin"
+    ],
+    "workflow_on_default_branch": ".github/workflows/forester-tizi-prebuilt-candidate.yml",
+    "candidate_output": "Forester-TIZI-AGNOS19-prebuilt-candidate",
+    "required_bundled_driving_models": [
+      "SL2",
+      "SL3"
+    ],
+    "offline_model_install_script": "tools/forester/install_space_lab_models.py",
+    "offline_model_install_helper": "openpilot/sunnypilot/models/forester_preload.py",
+    "device_install_status": "Not approved; original 2025 driver monitoring not yet activated or tested on real hardware",
+    "testing_status": "Source checks included in workflow, successful run not confirmed",
+    "device_runtime_changes": "No live DM/steering activation changes; packaged 2026 staging runtime remains original"
   }
 }
