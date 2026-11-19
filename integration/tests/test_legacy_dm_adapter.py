@@ -66,23 +66,27 @@ class LegacyDMAdapterTests(unittest.TestCase):
     dm.awareness = 0.2
     self.assertTrue(legacy.translate_legacy_2025(dm, ['tooDistracted'])['alwaysOnLockout'])
 
-  def test_2026_force_deceleration_tracks_continuous_red_alert_only(self):
+  def test_2025_alerts_and_lockout_never_use_a_new_2026_red_timer(self):
     dm = mock_dm()
     dm.awareness = 0.0
-    # 2025 terminal_time is cumulative; earlier unrelated red episodes
-    # must not automatically trigger 2026 force-deceleration on a new alert.
     dm.terminal_time = int(30 / dm.settings._DT_DMON)
-    dm.forester_red_streak_frames = 1
     p = legacy.translate_legacy_2025(dm, ["driverDistracted"])
-    self.assertFalse(p["noResponseForceDecel"])
-    dm.forester_red_streak_frames = int(5 / dm.settings._DT_DMON)
-    p = legacy.translate_legacy_2025(dm, ["driverDistracted"])
-    self.assertTrue(p["noResponseForceDecel"])
-    # The red warning itself and original lockout rules are unaffected.
     self.assertEqual(p["alertLevel"], 3)
     self.assertFalse(p["lockout"])
-    dm.forester_red_streak_frames = 0
-    self.assertFalse(legacy.translate_legacy_2025(dm, [])["noResponseForceDecel"])
+    self.assertFalse(p["noResponseForceDecel"])
+    dm.too_distracted = True
+    dm.terminal_alert_cnt = 3
+    locked = legacy.translate_legacy_2025(dm, ["driverDistracted", "tooDistracted"])
+    self.assertEqual(locked["alertLevel"], 3)
+    self.assertTrue(locked["lockout"])
+    self.assertEqual(locked["alert3Count"], 3)
+    self.assertFalse(locked["noResponseForceDecel"])
+
+  def test_no_2026_specific_red_streak_field_exists(self):
+    src = ADAPTER.read_text()
+    self.assertNotIn("forester_red_streak_frames", src)
+    self.assertNotIn("continuous red", src)
+    self.assertIn('"noResponseForceDecel": False,', src)
 
   def test_reference_and_active_adapters_cannot_diverge(self):
     reference = (ROOT / "integration/2025dm/schema_adapter.py").read_bytes()
