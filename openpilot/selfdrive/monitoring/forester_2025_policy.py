@@ -288,7 +288,7 @@ class DriverMonitoring:
     driver_data = driver_state.rightDriverData if self.wheel_on_right else driver_state.leftDriverData
     if not all(len(x) > 0 for x in (driver_data.faceOrientation, driver_data.facePosition,
                                     driver_data.faceOrientationStd, driver_data.facePositionStd,
-                                    driver_data.readyProb, driver_data.notReadyProb)):
+                                    driver_data.deprecated.readyProb, driver_data.deprecated.notReadyProb)):
       raise RuntimeError("FORESTER 2025 DM: original readyProb/notReadyProb model outputs missing; refusing incompatible 2026 DM model")
 
     self.face_detected = driver_data.faceProb > self.settings._FACE_THRESHOLD
@@ -304,8 +304,8 @@ class DriverMonitoring:
                                                                   * (driver_data.sunglassesProb < self.settings._SG_THRESHOLD)
     self.blink.right = driver_data.rightBlinkProb * (driver_data.rightEyeProb > self.settings._EYE_THRESHOLD) \
                                                                   * (driver_data.sunglassesProb < self.settings._SG_THRESHOLD)
-    self.eev1 = driver_data.notReadyProb[0]
-    self.eev2 = driver_data.readyProb[0]
+    self.eev1 = driver_data.deprecated.notReadyProb[0]
+    self.eev2 = driver_data.deprecated.readyProb[0]
 
     self.distracted_types = self._get_distracted_types()
     self.driver_distracted = (DistractedType.DISTRACTED_E2E in self.distracted_types or DistractedType.DISTRACTED_POSE in self.distracted_types
