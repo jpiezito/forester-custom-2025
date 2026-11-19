@@ -61,6 +61,18 @@ class DisableUpdatesSoftwareTabTests(unittest.TestCase):
     self.assertIn('if not params.get_bool("ForesterAllowUploads"):', manager)
     self.assertIn('return params.get_bool("ForesterAllowUploads") and use_sunnylink_uploader(params)', manager)
 
+  def test_private_test_mode_blocks_known_network_daemons(self):
+    params = PARAMS.read_text()
+    manager = (ROOT / "openpilot/system/manager/process_config.py").read_text()
+    registration = (ROOT / "openpilot/system/athena/registration.py").read_text()
+    self.assertIn('{"ForesterPrivateTestMode", {PERSISTENT | BACKUP, BOOL, "1"}}', params)
+    self.assertIn("FORESTER_PRIVATE_TEST_MODE = True", manager)
+    for name in ("manage_athenad", "manage_sunnylinkd", "sunnylink_registration_manager",
+                 "sunnylink_uploader", "uploader", "updated", "models_manager", "mapd_manager"):
+      self.assertIn(name, manager)
+    self.assertIn("if FORESTER_PRIVATE_TEST_MODE:", registration)
+    self.assertIn("return dongle_id", registration)
+
   def test_updater_exits_early_when_disabled(self):
     src = UPDATER.read_text()
     tree = ast.parse(src)
