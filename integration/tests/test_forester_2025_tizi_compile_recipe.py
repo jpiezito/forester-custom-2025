@@ -32,7 +32,7 @@ class ForesterQcomCompilerContractTests(unittest.TestCase):
       with self.subTest(anchor=anchor):
         self.assertIn(anchor, s)
 
-  def test_compiler_cannot_overwrite_stock_2026_driver_monitoring_model(self):
+  def test_compiler_only_builds_original_2025_model(self):
     s = COMPILER.read_text()
     self.assertIn('dmonitoring_model_2025_tizi_tinygrad.pkl', s)
     self.assertIn('integration/2025dm/compiled', s)
@@ -40,7 +40,9 @@ class ForesterQcomCompilerContractTests(unittest.TestCase):
     self.assertNotIn('cp "$PKL" "$ROOT/openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl"', s)
     self.assertNotIn('mv "$PKL" "$ROOT/openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl"', s)
     self.assertNotIn('Params().put_bool', s)
-    self.assertIn("from openpilot.selfdrive.modeld.helpers import MODELS_DIR, load_oob", ACTIVE.read_text())
+    self.assertIn("Original2025DMModelState", ACTIVE.read_text())
+    self.assertNotIn("monitoring.policy import DriverMonitoring", s)
+    self.assertIn("forester_2025_policy import DriverMonitoring", s)
 
   def test_model_tensor_sizes_are_validated_after_compilation(self):
     s = COMPILER.read_text()
