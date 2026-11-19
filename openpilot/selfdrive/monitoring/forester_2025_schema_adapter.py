@@ -55,7 +55,12 @@ def translate_legacy_2025(dm, events: Collection[str]) -> dict:
     "lockoutMinutesRemaining": 0,  # 2025 resets on ignition, not timed 2026 lockout
     "alert3Count": min(127, int(dm.terminal_alert_cnt)),
     "noResponseCount": 0,
-    "noResponseForceDecel": bool(level == 3 and int(dm.terminal_time) >= int(5 / dm.settings._DT_DMON)),
+    # 2025 terminal_time counts cumulative red ticks across alerts.
+    # Modern 2026 no-response decel requires continuous time in *this* red
+    # alert, not the summed time of earlier, separate distractions.
+    "noResponseForceDecel": bool(
+      level == 3 and getattr(dm, "forester_red_streak_frames", 0) >= int(5 / dm.settings._DT_DMON)
+    ),
     "alwaysOn": bool(dm.always_on),
     "alwaysOnLockout": always_on_lockout,
     "alertLevel": level,
