@@ -11,6 +11,10 @@ on:
       - 'integration/tests/test_forester_2025_only_release.py'
       - 'integration/tests/test_legacy_dm_policy_port.py'
       - 'integration/tests/test_legacy_dm_adapter.py'
+      - 'tools/forester/compile_2025_dm_tizi.sh'
+      - 'tools/forester/smoke_2025_dm_qcom.py'
+      - 'integration/tests/test_forester_2025_tizi_compile_recipe.py'
+      - 'integration/tests/test_forester_2025_qcom_smoke.py'
       - 'integration/2025dm/schema_adapter.py'
       - '.github/workflows/forester-2025-only-source-gate.yml'
   workflow_dispatch:
@@ -42,7 +46,9 @@ jobs:
           python3 -m unittest \
             integration.tests.test_forester_2025_only_release \
             integration.tests.test_legacy_dm_policy_port \
-            integration.tests.test_legacy_dm_adapter -v
+            integration.tests.test_legacy_dm_adapter \
+            integration.tests.test_forester_2025_tizi_compile_recipe \
+            integration.tests.test_forester_2025_qcom_smoke -v
 
       - name: Confirm release is NOT ready until real QCOM compiler succeeds
         run: |
