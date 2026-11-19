@@ -65,9 +65,9 @@ fi
 
 mkdir -p "$OUT_DIR"
 export PYTHONPATH="$ROOT/tinygrad_repo:$ROOT${PYTHONPATH:+:$PYTHONPATH}"
-export DEV=QCOM IMAGE=1 FLOAT16=1 NOLOCALS=1 JIT_BATCH_SIZE=0 OPENPILOT_HACKS=1
+export DEV=QCOM IMAGE=0 FLOAT16=0 NOLOCALS=1 JIT_BATCH_SIZE=0 OPENPILOT_HACKS=1
 
-echo "Compiling original 2025 model using pinned tinygrad QCOM compiler..."
+echo "Compiling original 2025 model using verified Qualcomm FP32 settings (IMAGE=0 FLOAT16=0)..."
 python3 "$COMPILER" "$MODEL" "$PKL" --out-of-band --benchmark-runs 1
 
 python3 - "$PKL" <<'PY'
