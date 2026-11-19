@@ -76,4 +76,6 @@ jobs:
             git commit -m 'Archive SHA256-verified 2025.002.000 7.2MB driver-monitoring ONNX'
             git push origin HEAD:refs/heads/forester-2026-agnos19-working
           fi
-          echo 'Source model archived; compiled TIZI runtime integration is a separate step.'
+          echo 'Source model archived and SHA256 verified.'
+          echo 'Source preservation does not activate or alter any driver-monitoring alerts or lockout rules.'
+          echo 'Compiled TIZI AGNOS 19.9 runtime integration is a separate step.'
