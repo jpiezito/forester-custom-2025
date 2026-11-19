@@ -46,8 +46,6 @@ jobs:
           python3 - <<'PY'
           import ast
           from pathlib import Path
-          for root in ("integration/2025dm", "integration/mpurnell1-subaru", "integration/tests"):
-            pass
           for f in Path("openpilot/selfdrive/monitoring").glob("forester_2025_*.py"):
             ast.parse(f.read_text(), filename=str(f))
           for root in ("integration/2025dm", "integration/mpurnell1-subaru", "integration/tests"):
