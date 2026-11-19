@@ -26,23 +26,32 @@
       "selfdrive/monitoring/helpers.py",
       "selfdrive/modeld/dmonitoringmodeld.py"
     ],
-    "integration_note": "Release-tizi also uses a newer monitoring policy.py. Replace its policy behavior with tagged 2025.002.000 driver monitoring through schema adapters without bypassing alerts or lockouts; verify before removal.",
+    "integration_note": "Entire 2026 policy implementation to be replaced with the exact tagged 2025.002.000 driver-monitoring behavior, using 2026 release schema adapters where needed. Do not run both policies. The historical 2025 lockout rules remain part of that source and must be preserved, not disabled.",
     "replacement_plan": {
-      "remove_after_adapter_tests": [
-        "openpilot/selfdrive/monitoring/policy.py (2026 implementation; replace, do not leave live)",
-        "2026 driver-monitoring runtime/model selection (replace when 2025 model is functional)"
+      "replace": [
+        "2026 release selfdrive/monitoring/policy.py policy implementation",
+        "2026 release dmonitoringd logic and model only where needed for full 2025 behavior"
       ],
-      "retain": [
-        "functional driver attention monitoring",
-        "visible and audible distraction alerts",
-        "lockouts and steering safety",
-        "2026 cereal/schema adapter as required for 2025 policy"
+      "use_historical_source": [
+        "sunnypilot/sunnypilot@v2025.002.000:selfdrive/monitoring/helpers.py",
+        "sunnypilot/sunnypilot@v2025.002.000:selfdrive/monitoring/dmonitoringd.py",
+        "sunnypilot/sunnypilot@v2025.002.000:selfdrive/modeld/dmonitoringmodeld.py"
       ],
-      "validation": [
-        "2025 attention and distraction thresholds match tagged source",
-        "alert and lockout events delivered in 2026 schema",
-        "camera and model initialize on TIZI AGNOS 19.9",
-        "failure of monitoring does not silently bypass safety"
+      "retain_2025_monitoring_limits": {
+        "max_terminal_alerts": 3,
+        "max_terminal_alert_duration": "30 seconds",
+        "parameter": "DriverTooDistracted"
+      },
+      "compatibility_work": [
+        "adapt historical messages and events to release-tizi cereal schema",
+        "validate camera and Qualcomm model backend with AGNOS 19.9",
+        "prove alerts and lockout handling including failure cases",
+        "bench verification before any install"
+      ],
+      "not_allowed": [
+        "disable or bypass driver-monitoring lockouts",
+        "disable or bypass warnings for inattentive driving",
+        "claim installability before release-tizi AGNOS 19.9 checks"
       ]
     }
   },
