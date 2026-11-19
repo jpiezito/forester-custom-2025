@@ -84,7 +84,7 @@ def sunnylink_need_register_shim(started, params, CP: car.CarParams) -> bool:
 
 def use_sunnylink_uploader_shim(started, params, CP: car.CarParams) -> bool:
   """Shim for use_sunnylink_uploader to match the process manager signature."""
-  return use_sunnylink_uploader(params)
+  return params.get_bool("ForesterAllowUploads") and use_sunnylink_uploader(params)
 
 def is_tinygrad_model(started, params, CP: car.CarParams) -> bool:
   """Check if the active model runner is tinygrad."""
@@ -98,6 +98,8 @@ def mapd_ready(started: bool, params: Params, CP: car.CarParams) -> bool:
   return bool(os.path.exists(Paths.mapd_root()))
 
 def uploader_ready(started: bool, params: Params, CP: car.CarParams) -> bool:
+  if not params.get_bool("ForesterAllowUploads"):
+    return False
   if not params.get_bool("OnroadUploads"):
     return only_offroad(started, params, CP)
 
