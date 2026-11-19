@@ -5,6 +5,7 @@ on:
     branches: [forester-2026-agnos19-working]
     paths:
       - 'integration/**'
+      - 'openpilot/selfdrive/monitoring/forester_2025_*.py'
       - 'opendbc_repo/opendbc/car/subaru/**'
       - 'opendbc_repo/opendbc/sunnypilot/car/subaru/**'
       - 'openpilot/cereal/log.capnp'
@@ -36,6 +37,8 @@ jobs:
           test -s integration/mpurnell1-subaru/carcontroller.py
           test -s integration/mpurnell1-subaru/stop_and_go.py
           test -s openpilot/selfdrive/monitoring/policy.py
+          test -s openpilot/selfdrive/monitoring/forester_2025_policy.py
+          test -s openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py
           test -s openpilot/cereal/log.capnp
 
       - name: Parse historical Python source and 2026 DM mapping
@@ -43,6 +46,10 @@ jobs:
           python3 - <<'PY'
           import ast
           from pathlib import Path
+          for root in ("integration/2025dm", "integration/mpurnell1-subaru", "integration/tests"):
+            pass
+          for f in Path("openpilot/selfdrive/monitoring").glob("forester_2025_*.py"):
+            ast.parse(f.read_text(), filename=str(f))
           for root in ("integration/2025dm", "integration/mpurnell1-subaru", "integration/tests"):
             for f in Path(root).rglob("*.py"):
               ast.parse(f.read_text(), filename=str(f))
