@@ -1,0 +1,163 @@
+name: Vendor missing pinned AGNOS 19.9 TIZI native files into our fork
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/forester-import-tizi-native.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forester-native-binary-import
+  cancel-in-progress: false
+
+jobs:
+  vendor-pinned-native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout private working branch
+        uses: actions/checkout@v4
+        with:
+          repository: jpiezito/forester-custom-2025
+          ref: forester-2026-agnos19-working
+          path: working
+          fetch-depth: 1
+          persist-credentials: true
+          lfs: false
+          submodules: false
+
+      - name: Checkout exact AGNOS 19.9 compiled Sunnypilot snapshot
+        uses: actions/checkout@v4
+        with:
+          repository: sunnypilot/sunnypilot
+          ref: f94831f5532925f9db3319e9a978cc08c09b65b1
+          path: pinned-upstream
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Copy only absent native files and preserve current source changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C pinned-upstream rev-parse HEAD)" = f94831f5532925f9db3319e9a978cc08c09b65b1
+          test "$(git -C working branch --show-current)" = forester-2026-agnos19-working
+          test -f pinned-upstream/prebuilt
+          grep -q 'AGNOS_VERSION="19.9"' pinned-upstream/launch_env.sh
+          grep -q 'AGNOS_VERSION="19.9"' working/launch_env.sh
+          python3 - <<'PY'
+          import json
+          import os
+          import shutil
+          import subprocess
+          from pathlib import Path
+
+          upstream = Path('pinned-upstream')
+          working = Path('working')
+
+          def entries(where):
+            data = subprocess.check_output(['git', '-C', str(where), 'ls-files', '--stage', '-z'])
+            result = {}
+            for record in data.split(b'\0'):
+              if not record:
+                continue
+              attributes, name = record.split(b'\t', 1)
+              mode, sha, stage = attributes.decode().split(' ')
+              if stage != '0':
+                raise RuntimeError(f'Unmerged entry: {name!r}')
+              result[os.fsdecode(name)] = (mode, sha)
+            return result
+
+          original = entries(upstream)
+          present = entries(working)
+          missing = sorted(set(original) - set(present))
+          inventory = []
+          for name in missing:
+            source = upstream / name
+            dest = working / name
+            if dest.exists() or dest.is_symlink():
+              raise RuntimeError(f'Untracked local destination already exists; refusing overwrite: {name}')
+            if not source.is_file() and not source.is_symlink():
+              raise RuntimeError(f'Upstream file absent: {name}')
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, dest, follow_symlinks=False)
+            mode, sha = original[name]
+            size = source.lstat().st_size
+            if size > 98_000_000:
+              raise RuntimeError(f'Binary too large for regular Git: {name} ({size} bytes)')
+            inventory.append({'path': name, 'git_sha': sha, 'mode': mode, 'size': size})
+
+          print(f'Original snapshot tracked files: {len(original)}')
+          print(f'Private working tracked files: {len(present)}')
+          print(f'Previously missing files copied: {len(missing)}')
+          print(f'Copied source bytes: {sum(x["size"] for x in inventory)}')
+          for item in inventory:
+            print(f'  copied: {item["path"]} ({item["size"]} bytes)')
+          if not missing:
+            print('All pinned source paths are already owned by the private branch.')
+          out = working / 'docs' / 'FORESTER-PINNED-NATIVE-FILE-IMPORT.json'
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_text(json.dumps({
+            'upstream_repository': 'sunnypilot/sunnypilot',
+            'upstream_commit': 'f94831f5532925f9db3319e9a978cc08c09b65b1',
+            'agnos': '19.9',
+            'target_device': 'tizi',
+            'copied_missing_files': inventory,
+            'note': 'Tracked private branch; binary source audit is independent of future remote changes.'
+          }, indent=2) + '\n')
+          Path(os.environ['RUNNER_TEMP'], 'forester-missing-paths.txt').write_bytes(
+            b'\0'.join(os.fsencode(p) for p in missing) + (b'\0' if missing else b''))
+          PY
+
+      - name: Force-track ignored native binaries, validate object IDs and commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd working
+          missing="$RUNNER_TEMP/forester-missing-paths.txt"
+          if [ -s "$missing" ]; then
+            git add -f --pathspec-from-file="$missing" --pathspec-file-nul
+          fi
+          git add docs/FORESTER-PINNED-NATIVE-FILE-IMPORT.json
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+          original = json.loads(Path('docs/FORESTER-PINNED-NATIVE-FILE-IMPORT.json').read_text())
+          expected = {x['path']: (x['mode'], x['git_sha']) for x in original['copied_missing_files']}
+          staged = {}
+          for r in subprocess.check_output(['git', 'ls-files', '--stage', '-z']).split(b'\0'):
+            if not r:
+              continue
+            attrs, name = r.split(b'\t', 1)
+            mode, sha, stage = attrs.decode().split(' ')
+            staged[os.fsdecode(name)] = (mode, sha)
+          for name, value in expected.items():
+            if staged.get(name) != value:
+              raise RuntimeError(f'Copied native file differs from pinned Git blob: {name}')
+          for file in ('openpilot/system/camerad/camerad',
+                       'openpilot/selfdrive/pandad/pandad',
+                       'msgq_repo/msgq/ipc_pyx.so',
+                       'openpilot/common/libparams_c.so',
+                       'openpilot/selfdrive/modeld/models/driving_tinygrad.pkl',
+                       'openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl',
+                       'panda/board/obj/panda_h7/main.bin'):
+            if file not in staged:
+              raise RuntimeError(f'Required native file not committed to private Git index: {file}')
+          print(f'PASS: all {len(expected)} missing Git objects exactly match upstream pinned SHAs.')
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git diff --cached --quiet; then
+            echo 'All native files already imported; no changes.'
+          else
+            git commit -m 'Vendor all absent AGNOS19.9 TIZI native binaries into private working branch'
+            git push origin HEAD:refs/heads/forester-2026-agnos19-working
+            echo 'COPY COMPLETE: private fork now tracks native files directly.'
+          fi
