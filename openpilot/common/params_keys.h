@@ -33,6 +33,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"DisablePowerDown", {PERSISTENT | BACKUP, BOOL}},
     {"DisableUpdates", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"ForesterAllowUploads", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"ForesterPrivateTestMode", {PERSISTENT | BACKUP, BOOL, "1"}},
     {"DisengageOnAccelerator", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"DongleId", {PERSISTENT, STRING}},
     {"DoReboot", {CLEAR_ON_MANAGER_START, BOOL}},
