@@ -1,52 +1,59 @@
 #!/usr/bin/env python3
+"""Exclusive Sunnypilot 2025.002.000 driver-monitoring policy entrypoint.
+
+The original 2025 monitoring thresholds, red warning conditions, duration
+accounting and ignition-cycle lockout rules live in forester_2025_policy.py.
+The 2026 Cap'n Proto driverMonitoringState transport only carries these
+historical alerts to the existing display and disengagement machinery.
+
+NEVER import or fall back to 2026 monitoring.policy.DriverMonitoring.
+The independent original-2025 neural model must publish driverStateV2 first.
+Do not install this branch until full TIZI on-device validation is complete.
+"""
 import openpilot.cereal.messaging as messaging
 from openpilot.common.params import Params
 from openpilot.common.realtime import config_realtime_process
-from openpilot.selfdrive.monitoring.policy import DriverMonitoring
+from openpilot.selfdrive.monitoring.forester_2025_policy import DriverMonitoring
 
 
 def dmonitoringd_thread():
   config_realtime_process([0, 1, 2, 3], 5)
 
   params = Params()
-  pm = messaging.PubMaster(['driverMonitoringState'])
-  sm = messaging.SubMaster(['driverStateV2', 'extrinsicsCalibration', 'carState', 'selfdriveState', 'modelV2',
-                            'carControl'], poll='driverStateV2')
+  pm = messaging.PubMaster(["driverMonitoringState"])
+  sm = messaging.SubMaster([
+    "driverStateV2", "extrinsicsCalibration", "carState", "selfdriveState",
+    "modelV2", "carControl",
+  ], poll="driverStateV2")
 
-  DM = DriverMonitoring(rhd_saved=params.get_bool("IsRhdDetected"), always_on=params.get_bool("AlwaysOnDM"))
-  demo_mode=False
+  dm = DriverMonitoring(rhd_saved=params.get_bool("IsRhdDetected"),
+                        always_on=params.get_bool("AlwaysOnDM"))
 
-  # 20Hz <- dmonitoringmodeld
   while True:
     sm.update()
-    if not sm.updated['driverStateV2']:
-      # iterate when model has new output
+    if not sm.updated["driverStateV2"]:
       continue
 
+    # Historical 2025 does not consume the newer 2026 phone/sleep models.
+    # Invalid original neural output must never be accepted as good DM data.
     valid = sm.all_checks()
-    if demo_mode and sm.valid['driverStateV2']:
-      DM.run_step(sm, demo=True)
-    elif valid:
-      DM.run_step(sm, demo=demo_mode)
+    if valid:
+      dm.run_step(sm)
 
-    # publish
-    dat = DM.get_state_packet(valid=valid)
-    pm.send('driverMonitoringState', dat)
+    pm.send("driverMonitoringState", dm.get_state_packet(valid=valid))
 
-    # load live always-on toggle
-    if sm['driverStateV2'].frameId % 40 == 1:
-      DM.always_on = params.get_bool("AlwaysOnDM")
-      demo_mode = params.get_bool("IsDriverViewEnabled")
+    if sm["driverStateV2"].frameId % 40 == 1:
+      dm.always_on = params.get_bool("AlwaysOnDM")
 
-    # save rhd virtual toggle every 5 mins
-    if (sm['driverStateV2'].frameId % 6000 == 0 and not demo_mode and
-     DM.wheelpos_offsetter.filtered_stat.n > DM.settings._WHEELPOS_FILTER_MIN_COUNT and
-     DM.wheel_on_right == (DM.wheelpos_offsetter.filtered_stat.M > DM.settings._WHEELPOS_THRESHOLD)):
-      params.put_bool("IsRhdDetected", DM.wheel_on_right)
+    if (sm["driverStateV2"].frameId % 6000 == 0 and
+        dm.wheelpos_learner.filtered_stat.n > dm.settings._WHEELPOS_FILTER_MIN_COUNT and
+        dm.wheel_on_right == (dm.wheelpos_learner.filtered_stat.M > dm.settings._WHEELPOS_THRESHOLD)):
+      params.put_bool("IsRhdDetected", dm.wheel_on_right)
+
 
 def main():
   dmonitoringd_thread()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
   main()
