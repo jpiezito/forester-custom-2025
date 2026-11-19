@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 from pathlib import Path
 import posixpath
 import tarfile
@@ -26,7 +27,7 @@ ELF64_AARCH64 = {
   "openpilot/common/libparams_c.so",
 }
 REQUIRED = set(MODEL_SHA256) | ELF64_AARCH64 | {
-  "prebuilt", "launch_env.sh", "FORESTER-PREBUILT-STATUS.txt",
+  "prebuilt", "launch_env.sh", "FORESTER-PREBUILT-STATUS.txt", "FORESTER-BUILD-MANIFEST.json",
   "openpilot/selfdrive/monitoring/dmonitoringd.py",
   "openpilot/sunnypilot/models/forester_pinned_qcom_v25.json",
   "openpilot/sunnypilot/models/forester_preload.py",
@@ -89,6 +90,19 @@ def verify_archive(archive_path: Path) -> None:
       elif path == "openpilot/selfdrive/monitoring/dmonitoringd.py":
         if b"from openpilot.selfdrive.monitoring.policy import DriverMonitoring" not in stream.read(20000):
           raise ValueError("Unexpected active DM policy: 2025 policy not yet cleared for deployment")
+      elif path == "FORESTER-BUILD-MANIFEST.json":
+        manifest = json.loads(stream.read(100000))
+        if (manifest.get("type") != "forester-tizi-prebuilt-candidate" or
+            manifest.get("device") != "tizi" or
+            manifest.get("agnos_version") != "19.9" or
+            manifest.get("historical_2025_monitoring_port_active") is not False or
+            manifest.get("verified_onroad") is not False):
+          raise ValueError("Wrong or unexpectedly activated Forester prebuilt manifest")
+        for name, path_model in (("SL2", "forester_models/driving_space_lab_2_july_26_2025_tinygrad.pkl"),
+                                 ("SL3", "forester_models/driving_space_lab_3_august_08_2025_tinygrad.pkl")):
+          item = manifest.get("required_models", {}).get(name, {})
+          if item.get("sha256") != MODEL_SHA256[path_model] or item.get("file_name") != Path(path_model).name:
+            raise ValueError(f"Inconsistent required Space Lab model manifest entry: {name}")
       elif path == "FORESTER-PREBUILT-STATUS.txt":
         if b"CANDIDATE" not in stream.read(20000):
           raise ValueError("Candidate status marker absent")
