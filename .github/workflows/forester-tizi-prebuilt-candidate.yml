@@ -40,6 +40,10 @@ jobs:
           test -s openpilot/common/libparams_c.so
           test -s openpilot/selfdrive/modeld/models/driving_tinygrad.pkl
           test -s openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl
+          # Original 2025.002.000 ONNX must also be in our own repository.
+          # It remains source/reference until compiled and tested on TIZI.
+          test "$(stat -c %s integration/2025dm/models/dmonitoring_model.onnx)" = 7196502
+          echo '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb  integration/2025dm/models/dmonitoring_model.onnx' | sha256sum -c -
           test -s panda/board/obj/panda_h7/main.bin
           test -s openpilot/sunnypilot/models/forester_catalog.py
           test -s openpilot/sunnypilot/models/forester_preload.py
@@ -127,7 +131,7 @@ jobs:
             echo "Source commit: $(git rev-parse HEAD)"
             echo "Base precompiled Qualcomm runtime: sunnypilot f94831f5532925f9db3319e9a978cc08c09b65b1"
             echo "Driver monitoring currently ACTIVE: 2026 original (v2025.002.000 port inactive)"
-            echo "Original 2025 driver monitoring is included as experimental source reference, not engaged."
+            echo "Original 2025.002.000 ONNX (7,196,502 bytes; sha256 50efe645...) is included and checked; not yet TIZI-compiled or active."
             echo "Required driving models: SL2 and SL3, SHA256 verified and bundled in forester_models/"
             echo "To copy verified Space Lab files on an offroad device, from the unpacked checkout:"
             echo "  python3 tools/forester/install_space_lab_models.py"
@@ -158,6 +162,12 @@ jobs:
             "compiled_runtime_base": "f94831f5532925f9db3319e9a978cc08c09b65b1",
             "active_driver_monitoring": "2026 stock",
             "historical_2025_monitoring_port_active": False,
+            "original_2025_dm_model": {
+              "path": "integration/2025dm/models/dmonitoring_model.onnx",
+              "sha256": "50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb",
+              "size_bytes": 7196502,
+              "compiled_for_tizi": False,
+            },
             "model_cache_path": "/data/media/0/models",
             "required_models": required,
             "install_verified_models": "python3 tools/forester/install_space_lab_models.py",
