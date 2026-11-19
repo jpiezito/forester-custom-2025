@@ -45,7 +45,16 @@ def run() -> dict:
   }:
     raise ValueError(f"Unexpected original 2025 model inputs: {inputs!r}")
 
-  log = capnp.load(str(SCHEMA), imports=[str(SCHEMA.parent), "/usr/include"])
+  # log.capnp imports /car.capnp from the vendored opendbc tree,
+  # not from openpilot/cereal itself.
+  log = capnp.load(
+    str(SCHEMA),
+    imports=[
+      str(SCHEMA.parent),
+      str(ROOT / "opendbc_repo/opendbc/car"),
+      "/usr/include",
+    ],
+  )
   result = {
     "original_network_sha256": EXPECTED_SHA,
     "agnos": "19.9",
