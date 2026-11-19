@@ -47,6 +47,24 @@ jobs:
           test ! -e .gitmodules
           test ! -e .lfsconfig
 
+      - name: Fail early on missing native compilers, Python venv, and Panda signing inputs
+        run: |
+          set -euo pipefail
+          source /etc/profile
+          test -f "$HOME/venv/bin/activate"
+          source "$HOME/venv/bin/activate"
+          for tool in git git-lfs python3 scons readelf arm-none-eabi-gcc arm-none-eabi-objcopy sha256sum tar; do
+            command -v "$tool" >/dev/null || { echo "::error::Missing native build dependency: $tool"; exit 1; }
+          done
+          cd "$GITHUB_WORKSPACE/forester"
+          test -s panda/certs/debug || { echo '::error::Missing historical Panda debug signing certificate'; exit 1; }
+          test -s panda/certs/debug.pub || { echo '::error::Missing Panda debug public key'; exit 1; }
+          test -s panda/certs/release.pub || { echo '::error::Missing Panda release public key'; exit 1; }
+          echo "Native compiler: $(arm-none-eabi-gcc --version | head -n1)"
+          echo "SCons version: $(scons --version | head -n1)"
+          df -h "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+          echo 'PASS: native compilers and required historical Panda signing inputs found'
+
       - name: Compile full native driver-assistance source on device
         run: |
           set -euo pipefail
