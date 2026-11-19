@@ -5,6 +5,9 @@ on:
     branches: [forester-2026-agnos19-working]
     paths:
       - 'integration/**'
+      - 'openpilot/selfdrive/modeld/forester_2025_*.py'
+      - 'tools/forester/compile_2025_dm_tizi.sh'
+      - 'tools/forester/smoke_2025_dm_qcom.py'
       - 'tools/forester/compile_2025_dm_tizi.sh'
       - 'openpilot/selfdrive/modeld/forester_2025_*.py'
       - 'openpilot/selfdrive/ui/sunnypilot/layouts/settings/software.py'
@@ -59,6 +62,10 @@ jobs:
           from pathlib import Path
           for f in Path("openpilot/selfdrive/monitoring").glob("forester_2025_*.py"):
             ast.parse(f.read_text(), filename=str(f))
+          for f in Path("openpilot/selfdrive/modeld").glob("forester_2025_*.py"):
+            ast.parse(f.read_text(), filename=str(f))
+          for f in Path("tools/forester").glob("*.py"):
+            ast.parse(f.read_text(), filename=str(f))
           for f in (Path("openpilot/sunnypilot/models/forester_catalog.py"),
                     Path("openpilot/sunnypilot/models/fetcher.py")):
             ast.parse(f.read_text(), filename=str(f))
@@ -69,6 +76,9 @@ jobs:
           PY
 
       - name: Parse original 2025 Qualcomm compile recipe without executing it
+        run: bash -n tools/forester/compile_2025_dm_tizi.sh
+
+      - name: Validate standalone TIZI Qualcomm compiler shell syntax
         run: bash -n tools/forester/compile_2025_dm_tizi.sh
 
       - name: Run Subaru and driver-monitoring adapter regression tests
