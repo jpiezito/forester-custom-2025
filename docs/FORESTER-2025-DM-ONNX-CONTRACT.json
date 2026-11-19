@@ -1,0 +1,56 @@
+{
+  "source": "sunnypilot v2025.002.000 original",
+  "original_model_sha256": "50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb",
+  "original_model_bytes": 7196502,
+  "onnx_ir_version": 7,
+  "onnx_opsets": {
+    "ai.onnx": 14
+  },
+  "inputs": [
+    {
+      "name": "input_img",
+      "shape": [
+        1,
+        1382400
+      ],
+      "data_type": 2,
+      "data_type_name": "UINT8"
+    },
+    {
+      "name": "calib",
+      "shape": [
+        1,
+        3
+      ],
+      "data_type": 1,
+      "data_type_name": "FLOAT32"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "outputs",
+      "shape": [
+        1,
+        596
+      ],
+      "data_type": 10,
+      "data_type_name": "FLOAT16"
+    }
+  ],
+  "original_policy_expects": {
+    "float_outputs": 596,
+    "ready_probabilities": true,
+    "lockouts": "original 2025.002.000 policy unchanged"
+  },
+  "target": {
+    "hardware": "comma 3X / TIZI",
+    "agnos": "19.9",
+    "compile_runtime": "current 2026 tinygrad QCOM model runner",
+    "integration_status": "original ONNX archived; TIZI compiled runtime not yet available",
+    "alert_lockout_changes_permitted": false
+  },
+  "verified_ci": {
+    "run": "https://github.com/jpiezito/forester-custom-2025/actions/runs/44469867871",
+    "result": "success"
+  }
+}
