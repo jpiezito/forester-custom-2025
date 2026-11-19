@@ -69,8 +69,11 @@ def historical_readiness(driver_data) -> tuple[list[float], list[float]]:
   Refuses absent/empty model predictions. No substituted 2026 phone/sleep
   estimates; 2025 policy receives precisely the outputs it was trained for.
   """
-  ready = list(driver_data.deprecated.readyProb)
-  not_ready = list(driver_data.deprecated.notReadyProb)
+  try:
+    ready = list(driver_data.deprecated.readyProb)
+    not_ready = list(driver_data.deprecated.notReadyProb)
+  except (AttributeError, TypeError) as exc:
+    raise ValueError("Original 2025 model readiness fields are missing from modern driver data") from exc
   if len(ready) != 4 or len(not_ready) != 2:
     raise ValueError(
       "Original 2025 driver monitoring requires 4 readyProb and "
