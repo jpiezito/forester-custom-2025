@@ -27,10 +27,9 @@ def assert_offroad_target() -> None:
     raise RuntimeError("This isolated test requires real TIZI/QCOM hardware")
   if not (ROOT / "prebuilt").is_file() or 'AGNOS_VERSION="19.9"' not in (ROOT / "launch_env.sh").read_text():
     raise RuntimeError("This is not the AGNOS 19.9 prebuilt source")
-  from openpilot.selfdrive.monitoring import dmonitoringd
-  # Nothing is activated by this test; fail rather than run against a
-  # modified or disabled monitoring process.
-  active_source = Path(dmonitoringd.__file__).read_text()
+  # Read the monitoring entrypoint as text. Do NOT import or start the
+  # active monitoring daemon during this isolated GPU test.
+  active_source = (ROOT / "openpilot/selfdrive/monitoring/dmonitoringd.py").read_text()
   if "from openpilot.selfdrive.monitoring.policy import DriverMonitoring" not in active_source:
     raise RuntimeError("Original stock 2026 driver monitoring is not installed")
   if (SOURCE_ONNX.stat().st_size != 7196502 or
