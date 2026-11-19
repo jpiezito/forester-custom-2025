@@ -15,7 +15,6 @@ from pathlib import Path
 import shutil
 import tempfile
 
-from openpilot.common.hardware.hw import Paths
 from openpilot.sunnypilot.models.forester_catalog import read_pinned_catalog, REQUIRED_MODELS
 
 
@@ -33,7 +32,7 @@ def install_bundled_models(*, bundle_root: Path | None = None, model_root: Path 
   if bundle_root is None:
     bundle_root = Path(__file__).resolve().parents[3] / "forester_models"
   if model_root is None:
-    model_root = Path(Paths.model_root())
+    model_root = Path("/data/media/0/models")  # Comma 3X / TIZI model cache; no platform imports
   if not bundle_root.is_dir():
     return []
 
