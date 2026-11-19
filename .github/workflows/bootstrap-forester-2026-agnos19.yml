@@ -1,0 +1,127 @@
+name: Bootstrap 2026 AGNOS 19.9 TIZI with pinned historical sources
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/bootstrap-forester-2026-agnos19.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forester-2026-agnos19-working
+  cancel-in-progress: false
+
+jobs:
+  source-assembly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Checkout private TIZI working branch
+        uses: actions/checkout@v4
+        with:
+          ref: forester-2026-agnos19-working
+          path: working
+          persist-credentials: true
+
+      - name: Checkout exact staging build currently working on AGNOS 19.9
+        uses: actions/checkout@v4
+        with:
+          repository: sunnypilot/sunnypilot
+          ref: f94831f5532925f9db3319e9a978cc08c09b65b1
+          path: base2026
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Checkout original 2025.002.000 driver monitoring
+        uses: actions/checkout@v4
+        with:
+          repository: sunnypilot/sunnypilot
+          ref: v2025.002.000
+          path: old2025
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Checkout mpurnell1 Subaru fault-handback and Stop-and-Go source
+        uses: actions/checkout@v4
+        with:
+          repository: mpurnell1/opendbc
+          ref: 1beb6328837be42f0bfc77b63c57c4dab1e4ce5e
+          path: subaru
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Verify versions and exact sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C base2026 rev-parse HEAD)" = f94831f5532925f9db3319e9a978cc08c09b65b1
+          test "$(git -C subaru rev-parse HEAD)" = 1beb6328837be42f0bfc77b63c57c4dab1e4ce5e
+          grep -q 'AGNOS_VERSION="19.9"' base2026/launch_env.sh
+          test -s base2026/openpilot/selfdrive/monitoring/dmonitoringd.py
+          test -s base2026/openpilot/selfdrive/monitoring/policy.py
+          test -s old2025/selfdrive/monitoring/helpers.py
+          test -s old2025/selfdrive/monitoring/dmonitoringd.py
+          test -s old2025/selfdrive/modeld/dmonitoringmodeld.py
+          test -s subaru/opendbc/car/subaru/carcontroller.py
+
+      - name: Import staging runtime into isolated 2026 working branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C working branch --show-current)" = forester-2026-agnos19-working
+          rsync -a --delete \
+            --exclude='/.git/' \
+            --exclude='/.github/' \
+            --exclude='/docs/FORESTER-2026-TIZI-PINNED-INTEGRATION.json' \
+            base2026/ working/
+          mkdir -p working/integration/2025dm working/integration/mpurnell1-subaru
+          cp old2025/selfdrive/monitoring/dmonitoringd.py working/integration/2025dm/
+          cp old2025/selfdrive/monitoring/helpers.py working/integration/2025dm/
+          cp old2025/selfdrive/modeld/dmonitoringmodeld.py working/integration/2025dm/
+          cp subaru/opendbc/car/subaru/carcontroller.py working/integration/mpurnell1-subaru/
+          cp subaru/opendbc/car/subaru/carstate.py working/integration/mpurnell1-subaru/
+          printf '%s\n' \
+            '2026 TIZI AGNOS 19.9 working source' \
+            'Baseline: sunnypilot f94831f5532925f9db3319e9a978cc08c09b65b1' \
+            'Historical driver monitoring: sunnypilot v2025.002.000' \
+            'Subaru: mpurnell1/opendbc 1beb6328837be42f0bfc77b63c57c4dab1e4ce5e' \
+            '' \
+            'These historical files are SOURCE REFERENCES ONLY. Driver monitoring' \
+            'is not replaced yet; 2026 cereal schemas, alerts, and lockout enforcement' \
+            'must be adapted and tested before this is installable.' \
+            > working/integration/README.txt
+          python3 -m compileall -q working/integration/2025dm working/integration/mpurnell1-subaru
+          grep -q 'AGNOS_VERSION="19.9"' working/launch_env.sh
+
+      - name: Enforce no installable claims and guard against oversized files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd working
+          git add -A
+          find integration -type f -size +90M -print -quit | while read -r f; do
+            echo "::error::Oversized source file: $f"
+            exit 1
+          done
+          test -s integration/README.txt
+
+      - name: Commit pinned source baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd working
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git diff --cached --quiet; then
+            echo 'No source change'
+          else
+            git commit -m 'Import AGNOS19.9 staging and pin 2025 driver-monitoring / mpurnell Subaru sources'
+            git push origin HEAD:refs/heads/forester-2026-agnos19-working
+          fi
+          echo 'BOOTSTRAP ONLY: original 2026 DM still active, do not install'
