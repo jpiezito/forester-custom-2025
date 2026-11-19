@@ -40,6 +40,15 @@ def register(show_spinner=False) -> str | None:
     with open(Paths.persist_root()+"/comma/dongle_id") as f:
       dongle_id = f.read().strip()
 
+  # During frozen privacy testing do not make a network registration request.
+  # Existing local identity is kept, otherwise report unregistered locally.
+  from openpilot.system.manager.process_config import FORESTER_PRIVATE_TEST_MODE
+  if FORESTER_PRIVATE_TEST_MODE:
+    dongle_id = dongle_id or UNREGISTERED_DONGLE_ID
+    params.put("DongleId", dongle_id, block=True)
+    set_offroad_alert("Offroad_UnregisteredHardware", dongle_id == UNREGISTERED_DONGLE_ID and not PC)
+    return dongle_id
+
   # Create registration token, in the future, this key will make JWTs directly
   jwt_algo, private_key, public_key = get_key_pair()
 
