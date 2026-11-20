@@ -50,6 +50,14 @@ trap cleanup EXIT
 mkdir "$BUILDING"
 rsync -a --exclude=.git --exclude=.overlay_init "$SOURCE/" "$BUILDING/"
 rsync -a "$PAYLOAD/" "$BUILDING/"
+# Overlaying source does NOT remove obsolete files from the old installation.
+# Remove 2026 DM policy/binary ONLY in the isolated candidate; never in SOURCE.
+for obsolete in \
+  openpilot/selfdrive/monitoring/policy.py \
+  openpilot/selfdrive/monitoring/test_monitoring.py \
+  openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl; do
+  rm -f -- "$BUILDING/$obsolete"
+done
 cd "$BUILDING"
 export PATH="/usr/local/venv/bin:$PATH"
 export PYTHONPATH="$BUILDING:$BUILDING/msgq_repo:$BUILDING/opendbc_repo:$BUILDING/rednose_repo:$BUILDING/tinygrad_repo"
