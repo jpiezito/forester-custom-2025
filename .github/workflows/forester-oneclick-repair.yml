@@ -1,0 +1,139 @@
+name: Build one-step Forester 2025 parked candidate repair bundle
+
+on:
+  push:
+    branches: [forester-2025-dm-exclusive]
+    paths:
+      - 'tools/forester/Repair-Forester.ps1'
+      - 'tools/forester/prepare_onevisit_candidate.sh'
+      - 'tools/forester/test_small_model_catalog.py'
+      - 'tools/forester/parked_2025_dm_preflight.sh'
+      - 'tools/forester/test_2025_gpu_runtime.py'
+      - 'openpilot/selfdrive/modeld/dmonitoringmodeld.py'
+      - 'openpilot/selfdrive/modeld/forester_2025_tizi_runtime.py'
+      - '.github/workflows/forester-oneclick-repair.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package-source-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: forester-2025-dm-exclusive
+          lfs: false
+          submodules: false
+          persist-credentials: false
+
+      - name: Syntax-check all affected Python and shell code
+        run: |
+          set -euo pipefail
+          python3 -m py_compile \
+            tools/forester/test_small_model_catalog.py \
+            openpilot/selfdrive/modeld/dmonitoringmodeld.py \
+            openpilot/selfdrive/modeld/forester_2025_tizi_runtime.py \
+            tools/forester/verify_2025_only_dm.py \
+            tools/forester/smoke_2025_dm_qcom.py
+          bash -n tools/forester/prepare_onevisit_candidate.sh
+          bash -n tools/forester/parked_2025_dm_preflight.sh
+          bash -n tools/forester/compile_2025_dm_tizi.sh
+
+      - name: Parse Windows PowerShell installer without executing it
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile('tools/forester/Repair-Forester.ps1', [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List
+            exit 1
+          }
+          Write-Host 'PASS: Windows installer PowerShell syntax parsed'
+
+      - name: Run original 2025 DM, 72 model, GPU and Subaru source checks
+        run: |
+          set -euo pipefail
+          python3 tools/forester/verify_2025_only_dm.py
+          python3 tools/forester/test_2025_gpu_runtime.py
+          python3 tools/forester/test_small_model_catalog.py
+          python3 tools/forester/test_mpurnell1_steering_gate.py
+          python3 -m unittest \
+            integration.tests.test_forester_2025_only_release \
+            integration.tests.test_legacy_dm_policy_port \
+            integration.tests.test_legacy_dm_adapter -v
+
+      - name: Confirm device preflight rejects GitHub x86 runner
+        run: |
+          set -euo pipefail
+          set +e
+          output="$(bash tools/forester/prepare_onevisit_candidate.sh --offroad-confirmed 2>&1)"
+          code=$?
+          set -e
+          echo "$output"
+          test "$code" -eq 2
+          grep -q 'Qualcomm TIZI device required' <<< "$output"
+
+      - name: Package exact staged fixes for offroad TIZI candidate
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          tar -czf dist/forester-2025-source-overlay.tar.gz \
+            openpilot/selfdrive/modeld/dmonitoringmodeld.py \
+            openpilot/selfdrive/modeld/forester_2025_tizi_runtime.py \
+            openpilot/selfdrive/modeld/forester_2025_wire.py \
+            openpilot/selfdrive/modeld/forester_2025_output.py \
+            openpilot/selfdrive/monitoring/dmonitoringd.py \
+            openpilot/selfdrive/monitoring/forester_2025_policy.py \
+            openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py \
+            openpilot/system/manager/process_config.py \
+            openpilot/sunnypilot/models/manager.py \
+            openpilot/sunnypilot/models/fetcher.py \
+            openpilot/sunnypilot/models/forester_catalog.py \
+            openpilot/sunnypilot/models/forester_pinned_qcom_v25.json \
+            opendbc_repo/opendbc/car/subaru/carstate.py \
+            opendbc_repo/opendbc/car/subaru/carcontroller.py \
+            openpilot/selfdrive/car/car_events.py \
+            openpilot/selfdrive/controls/lib/desire_helper.py \
+            integration/2025dm/models/dmonitoring_model.onnx \
+            tools/forester/prepare_onevisit_candidate.sh \
+            tools/forester/parked_2025_dm_preflight.sh \
+            tools/forester/compile_2025_dm_tizi.sh \
+            tools/forester/smoke_2025_dm_qcom.py \
+            tools/forester/verify_2025_only_dm.py \
+            tools/forester/test_small_model_catalog.py \
+            tools/forester/test_2025_gpu_runtime.py \
+            tools/forester/test_mpurnell1_steering_gate.py
+          (cd dist && sha256sum forester-2025-source-overlay.tar.gz > forester-2025-source-overlay.sha256)
+          cp tools/forester/Repair-Forester.ps1 dist/
+          cat > dist/README-FIRST.txt <<'EOF'
+          Forester comma 3X / TIZI original 2025 DM candidate REPAIR - NOT ROAD-READY
+          
+          1. Extract this GitHub Actions artifact on your Windows PC.
+          2. While the car is parked, connect PC and comma 3X to the same Wi-Fi.
+          3. In Windows PowerShell, from the extracted folder:
+               .\Repair-Forester.ps1
+             Use -DeviceIP <device IP> if different from 192.168.1.168.
+          4. The script verifies the payload checksum, copies one archive, and
+             stages a separate candidate at /data/forester-2025dm-v2-candidate.
+             It runs source, Qualcomm compiler, and synthetic model checks.
+             It does NOT change /data/continue.sh or enable steering.
+          
+          If anything fails, the installed software and boot target are unchanged.
+          Check Desktop/ForesterLogs/forester-onevisit-install.txt.
+          Qualcomm inference, cabin live behavior and EPS tests are not proven
+          merely because GitHub source tests pass. No road approval is implied.
+          EOF
+          du -h dist/forester-2025-source-overlay.tar.gz
+          sha256sum -c dist/forester-2025-source-overlay.sha256 || (cd dist && sha256sum -c forester-2025-source-overlay.sha256)
+
+      - name: Publish one downloadable repair artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: forester-2025-parked-candidate-repair-NOT-ROAD-READY
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 30
