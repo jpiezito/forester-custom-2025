@@ -61,7 +61,8 @@ class Original2025DMModelState:
     self.calib_host = Tensor(self.numpy_inputs["calib"], device="NPY")._buffer()
 
     self.warp_inputs_np = {"transform": np.zeros((3, 3), dtype=np.float32)}
-    self.warp_inputs = {"transform": Tensor(self.warp_inputs_np["transform"], device=self.device).realize()}
+    self.warp_inputs = {"transform": Tensor(self.warp_inputs_np["transform"], device="NPY").realize()}
+    # Archived 2025 DM warp JIT expects the transform on NPY, while the image is on QCOM.
     self.warp_transform_host = Tensor(self.warp_inputs_np["transform"], device="NPY")._buffer()
     self.frame_buf_params = get_nv12_info(cam_w, cam_h)
     stride, y_height, uv_height, frame_buffer_size = self.frame_buf_params
