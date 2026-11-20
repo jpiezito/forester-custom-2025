@@ -114,6 +114,7 @@ def validate(root: Path) -> None:
     run(sys.executable, "tools/forester/test_mpurnell1_steering_gate.py", cwd=root)
     # Guard the original 2025 cabin camera/GPU transfer against regressions.
     run(sys.executable, "tools/forester/test_2025_gpu_runtime.py", cwd=root)
+    run(sys.executable, "tools/forester/test_small_model_catalog.py", cwd=root)
     # Validate actual runtime process configuration, not just source-text flags.
     code = (
         "from openpilot.system.manager.process_config import managed_processes as p; "
