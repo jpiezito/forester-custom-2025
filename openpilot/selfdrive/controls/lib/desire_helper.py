@@ -92,7 +92,8 @@ class DesireHelper:
             self.lane_change_state = LaneChangeState.off
             self.lane_change_direction = LaneChangeDirection.none
 
-    self.prev_one_blinker = one_blinker and lateral_active
+    # Preserve blinker state during high-angle EPS handback; derived from mpurnell1/subaru-quiet
+    self.prev_one_blinker = one_blinker and (lateral_active or carstate.steerFaultTemporary)
 
     if self.lane_turn_direction != TurnDirection.none:
       self.desire = TURN_DESIRES[self.lane_turn_direction]
