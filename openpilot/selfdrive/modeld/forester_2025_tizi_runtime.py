@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 from tinygrad.tensor import Tensor
+from tinygrad.engine.realize import lower_and_compile
 
 from openpilot.cereal import messaging
 from openpilot.selfdrive.modeld.forester_2025_wire import fill_2026_driver_state_from_original_2025
@@ -60,9 +61,15 @@ class Original2025DMModelState:
     self.calib_host = Tensor(self.numpy_inputs["calib"], device="NPY")._buffer()
 
     self.warp_inputs_np = {"transform": np.zeros((3, 3), dtype=np.float32)}
-    self.warp_inputs = {"transform": Tensor(self.warp_inputs_np["transform"], device="NPY")}
+    self.warp_inputs = {"transform": Tensor(self.warp_inputs_np["transform"], device=self.device).realize()}
+    self.warp_transform_host = Tensor(self.warp_inputs_np["transform"], device="NPY")._buffer()
     self.frame_buf_params = get_nv12_info(cam_w, cam_h)
-    self.frame_buffers: dict[int, Tensor] = {}
+    stride, y_height, uv_height, frame_buffer_size = self.frame_buf_params
+    self.frame_copy_size = stride * (y_height + uv_height)
+    # VisionIPC buffers are CPU pointers. Copy into a real GPU allocation.
+    self.frame_host = np.zeros((frame_buffer_size,), dtype=np.uint8)
+    self.frame_host_buffer = Tensor(self.frame_host, device="NPY")._buffer()
+    self.frame_device = Tensor(self.frame_host, device=self.device).realize()
 
     self.run_model = jits["run"]
     self.outputs = {
@@ -77,6 +84,9 @@ class Original2025DMModelState:
       raise FileNotFoundError(f"2026 TIZI cabin warp absent: {warp}")
     with warp.open("rb") as f:
       self.image_warp = pickle.load(f)["run"]
+    # Match the native model runner's kernel setup.
+    self.image_warp.captured._linear = lower_and_compile(self.image_warp.captured._linear)
+    self.run_model.captured._linear = lower_and_compile(self.run_model.captured._linear)
 
   def run(self, buf, calib: np.ndarray, transform: np.ndarray) -> tuple[np.ndarray, float]:
     if np.shape(calib) != (3,) or np.shape(transform) != (3, 3):
@@ -85,14 +95,13 @@ class Original2025DMModelState:
     start = time.perf_counter()
     self.tensor_inputs["calib"]._buffer().copy_from(self.calib_host)
 
-    ptr = np.frombuffer(buf.data, dtype=np.uint8).ctypes.data
-    if ptr not in self.frame_buffers:
-      self.frame_buffers[ptr] = Tensor.from_blob(
-        ptr, (self.frame_buf_params[3],), dtype="uint8", device=self.device,
-      )
+    np.copyto(self.frame_host[:self.frame_copy_size],
+              np.frombuffer(buf.data, dtype=np.uint8, count=self.frame_copy_size))
+    self.frame_device._buffer().copy_from(self.frame_host_buffer)
     self.warp_inputs_np["transform"][:] = transform
+    self.warp_inputs["transform"]._buffer().copy_from(self.warp_transform_host)
     self.tensor_inputs["input_img"] = self.image_warp(
-      input_frame=self.frame_buffers[ptr],
+      input_frame=self.frame_device,
       M_inv=self.warp_inputs["transform"],
     )
     # Compiled historical ONNX supplies authentic ready/notReady predictions.
