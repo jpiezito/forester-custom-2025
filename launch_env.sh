@@ -17,11 +17,7 @@ export QCOM_PRIORITY=12
 
 # Original 2025 Qualcomm driver monitoring was compiled and verified with
 # FP32 buffers and non-IMAGE kernels. Keep launch-time runtime consistent.
-export DEV=QCOM
-export IMAGE=0
-export FLOAT16=0
-export NOLOCALS=1
-export OPENPILOT_HACKS=1
+# 2025 monitoring QCOM settings are isolated to dmonitoringmodeld.py
 
 if [ -z "$AGNOS_VERSION" ]; then
   export AGNOS_VERSION="19.9"
