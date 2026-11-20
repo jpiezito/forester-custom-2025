@@ -51,6 +51,8 @@ mkdir "$BUILDING"
 rsync -a --exclude=.git --exclude=.overlay_init "$SOURCE/" "$BUILDING/"
 rsync -a "$PAYLOAD/" "$BUILDING/"
 cd "$BUILDING"
+export PATH="/usr/local/venv/bin:$PATH"
+export PYTHONPATH="$BUILDING:$BUILDING/msgq_repo:$BUILDING/opendbc_repo:$BUILDING/rednose_repo:$BUILDING/tinygrad_repo"
 
 # Static source gates, no steering/actuation and no live DM publisher.
 python3 -m py_compile \
