@@ -16,7 +16,7 @@ assert "Tensor.from_blob(" not in src, "Unsafe CPU-pointer wrapping of Qualcomm 
 for code in (
     'self.frame_device = Tensor(self.frame_host, device=self.device).realize()',
     'self.frame_device._buffer().copy_from(self.frame_host_buffer)',
-    'self.warp_inputs = {"transform": Tensor(self.warp_inputs_np["transform"], device=self.device).realize()}',
+    'self.warp_inputs = {"transform": Tensor(self.warp_inputs_np["transform"], device="NPY").realize()}',
     'self.warp_inputs["transform"]._buffer().copy_from(self.warp_transform_host)',
     'input_frame=self.frame_device',
     'M_inv=self.warp_inputs["transform"]',
