@@ -21,18 +21,23 @@ if ($actual -ne $expected) {
 }
 Write-Host "PASS: repair bundle checksum verified"
 $hostSpec = "comma@" + $DeviceIP
-$remoteArchive = "/data/forester-2025-source-overlay.tar.gz"
-Write-Host "Transferring single bundle to $hostSpec ..."
-& scp $archive ($hostSpec + ":" + $remoteArchive)
-if ($LASTEXITCODE -ne 0) { throw "SCP failed; nothing installed" }
-
-$remote = "mkdir -p /data/forester-2025-repair-payload && tar -xzf /data/forester-2025-source-overlay.tar.gz -C /data/forester-2025-repair-payload && bash /data/forester-2025-repair-payload/tools/forester/prepare_onevisit_candidate.sh --offroad-confirmed"
 $logDirectory = Join-Path $HOME "Desktop\ForesterLogs"
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 $log = Join-Path $logDirectory "forester-onevisit-install.txt"
-Write-Host "Running parked-only Qualcomm candidate preparation; output will be saved to $log"
-& ssh $hostSpec $remote 2>&1 | Tee-Object -FilePath $log
-if ($LASTEXITCODE -ne 0) {
-  throw "Candidate preparation failed. Existing boot and installed software are unchanged. See $log"
+
+# Transfer and execute via ONE SSH connection. The old script used SCP followed
+# by a second independent SSH session, which timed out after a successful copy.
+# Base64 is ASCII, so the PowerShell-to-SSH pipe cannot corrupt the tarball.
+# The remote compares SHA256 before extracting anything.
+$remoteArchive = "/data/forester-2025-source-overlay.tar.gz"
+$remote = "set -eu; umask 077; base64 -d > /data/forester-2025-source-overlay.tar.gz.part; mv /data/forester-2025-source-overlay.tar.gz.part $remoteArchive; printf '%s  %s\n' '$expected' '$remoteArchive' | sha256sum -c -; mkdir -p /data/forester-2025-repair-payload; tar -xzf $remoteArchive -C /data/forester-2025-repair-payload; bash /data/forester-2025-repair-payload/tools/forester/prepare_onevisit_candidate.sh --offroad-confirmed"
+Write-Host "Opening ONE connection to $hostSpec for verified transfer and parked preparation..."
+Write-Host "Saving output to $log"
+$encoded = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($archive))
+$encoded | & ssh -T -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=6 $hostSpec $remote 2>&1 | Tee-Object -FilePath $log
+$sshExitCode = $LASTEXITCODE
+$encoded = $null
+if ($sshExitCode -ne 0) {
+  throw "Remote preparation failed (SSH exit $sshExitCode). Existing boot/install remain unchanged. Log: $log"
 }
-Write-Host "Candidate staged. Installed boot configuration unchanged. Real-world steering NOT validated."
+Write-Host "Candidate staged. Existing installed boot target unchanged; live DM functionality still requires validation."
