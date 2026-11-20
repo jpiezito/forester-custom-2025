@@ -109,6 +109,9 @@ def validate(root: Path) -> None:
         "openpilot/selfdrive/monitoring/dmonitoringd.py", cwd=root)
     run(sys.executable, "tools/forester/verify_2025_only_dm.py",
         "--require-qcom-smoke", cwd=root)
+    # No Forester release passes without the mpurnell1 EPS fault regression.
+    # This covers the high-angle cut/recovery behavior and quiet handback code.
+    run(sys.executable, "tools/forester/test_mpurnell1_steering_gate.py", cwd=root)
     # Validate actual runtime process configuration, not just source-text flags.
     code = (
         "from openpilot.system.manager.process_config import managed_processes as p; "
