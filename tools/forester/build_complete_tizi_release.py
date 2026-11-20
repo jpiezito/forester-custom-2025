@@ -112,6 +112,8 @@ def validate(root: Path) -> None:
     # No Forester release passes without the mpurnell1 EPS fault regression.
     # This covers the high-angle cut/recovery behavior and quiet handback code.
     run(sys.executable, "tools/forester/test_mpurnell1_steering_gate.py", cwd=root)
+    # Guard the original 2025 cabin camera/GPU transfer against regressions.
+    run(sys.executable, "tools/forester/test_2025_gpu_runtime.py", cwd=root)
     # Validate actual runtime process configuration, not just source-text flags.
     code = (
         "from openpilot.system.manager.process_config import managed_processes as p; "
