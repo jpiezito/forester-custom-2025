@@ -11,6 +11,9 @@ on:
       - 'tools/forester/parked_2025_dm_preflight.sh'
       - 'tools/forester/test_2025_gpu_runtime.py'
       - 'openpilot/selfdrive/modeld/dmonitoringmodeld.py'
+      - 'openpilot/selfdrive/monitoring/dmonitoringd.py'
+      - 'openpilot/common/forester_dm_realtime.py'
+      - 'integration/tests/test_forester_dm_affinity.py'
       - 'openpilot/selfdrive/modeld/forester_2025_tizi_runtime.py'
       - '.github/workflows/forester-oneclick-repair.yml'
   workflow_dispatch:
@@ -35,7 +38,10 @@ jobs:
           set -euo pipefail
           python3 -m py_compile \
             tools/forester/test_small_model_catalog.py \
+            openpilot/common/forester_dm_realtime.py \
+            openpilot/selfdrive/monitoring/dmonitoringd.py \
             openpilot/selfdrive/modeld/dmonitoringmodeld.py \
+            openpilot/common/forester_dm_realtime.py \
             openpilot/selfdrive/modeld/forester_2025_tizi_runtime.py \
             tools/forester/verify_2025_only_dm.py \
             tools/forester/smoke_2025_dm_qcom.py
@@ -59,6 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/forester/verify_2025_only_dm.py
+          python3 -m unittest integration.tests.test_forester_dm_affinity -v
           python3 tools/forester/test_2025_gpu_runtime.py
           python3 tools/forester/test_small_model_catalog.py
           python3 tools/forester/test_mpurnell1_steering_gate.py
@@ -101,6 +108,7 @@ jobs:
             openpilot/selfdrive/controls/lib/desire_helper.py \
             integration/2025dm/models/dmonitoring_model.onnx \
             tools/forester/prepare_onevisit_candidate.sh \
+            integration/tests/test_forester_dm_affinity.py \
             tools/forester/parked_2025_dm_preflight.sh \
             tools/forester/compile_2025_dm_tizi.sh \
             tools/forester/smoke_2025_dm_qcom.py \
