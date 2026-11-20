@@ -128,7 +128,7 @@ jobs:
           merely because GitHub source tests pass. No road approval is implied.
           EOF
           du -h dist/forester-2025-source-overlay.tar.gz
-          sha256sum -c dist/forester-2025-source-overlay.sha256 || (cd dist && sha256sum -c forester-2025-source-overlay.sha256)
+          (cd dist && sha256sum -c forester-2025-source-overlay.sha256)
 
       - name: Publish one downloadable repair artifact
         uses: actions/upload-artifact@v4
