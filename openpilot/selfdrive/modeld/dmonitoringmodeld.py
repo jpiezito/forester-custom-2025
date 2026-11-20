@@ -33,7 +33,18 @@ from openpilot.selfdrive.modeld.forester_2025_tizi_runtime import Original2025DM
 
 
 def main():
-  config_realtime_process(7, 5)
+  # AGNOS may restrict this process to a subset of CPUs. Requesting an
+  # unavailable core makes sched_setaffinity fail with EINVAL before DM starts.
+  # Preserve the original core 7 when permitted, otherwise use the highest
+  # available core, and retain the original SCHED_FIFO priority.
+  available_cores = os.sched_getaffinity(0)
+  if not available_cores:
+    raise RuntimeError("2025 driver monitoring has no permitted CPU cores")
+  dm_core = 7 if 7 in available_cores else max(available_cores)
+  if dm_core != 7:
+    cloudlog.warning("2025 DM: CPU 7 unavailable; selecting CPU %d from %s",
+                     dm_core, sorted(available_cores))
+  config_realtime_process(dm_core, 5)
 
   cloudlog.warning("connecting original 2025 driver monitoring to cabin stream")
   client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_CABIN, True)
