@@ -26,6 +26,7 @@ for code in (
     assert code in src, f"Original 2025 GPU path missing: {code}"
 model_src = modeld.read_text()
 ast.parse(model_src, filename=str(modeld))
+assert 'from msgq.visionipc import VisionIpcClient\nfrom openpilot.cereal.visionipc import VisionStreamType' in model_src, "2025 DM VisionStreamType must come from openpilot.cereal.visionipc"
 assert 'Original2025DMModelState' in model_src
 assert 'pm.send("driverStateV2", msg)' in model_src
 print("PASS: original 2025 DM GPU memory path and output publishing wired")
