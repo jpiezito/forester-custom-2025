@@ -36,7 +36,7 @@ def read_pinned_catalog() -> dict:
 
 
 def merge_model_catalog(remote_data: dict | None, source: str) -> dict:
-  """Immutable 33 pins plus any new official models; unaffected Chestnut list.
+  """Immutable 72 dated 2025-2026 pins plus any new official models; unaffected Chestnut list.
 
   Local pins are authoritative if an upstream entry reuses a model ref or
   short name. A network-less Comma 3X can still *list* the pinned models;
