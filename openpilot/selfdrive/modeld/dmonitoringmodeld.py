@@ -21,7 +21,8 @@ for _k, _v in {"DEV": "QCOM", "IMAGE": "0", "FLOAT16": "0", "NOLOCALS": "1", "OP
   os.environ[_k] = _v
 
 import numpy as np
-from msgq.visionipc import VisionIpcClient, VisionStreamType
+from msgq.visionipc import VisionIpcClient
+from openpilot.cereal.visionipc import VisionStreamType
 
 from openpilot.cereal.messaging import PubMaster, SubMaster
 from openpilot.common.realtime import config_realtime_process
