@@ -12,7 +12,13 @@ necessary device interfaces, not substitutes for the 2025 monitoring model.
 INCOMPLETE DEVICE GATE: until original 2025 ONNX is compiled for real TIZI
 hardware and this loop passes parked-camera tests, DO NOT install the branch.
 """
+import os
 import time
+
+# Keep the 2025 Qualcomm model's flags inside its monitoring process.
+# Do not change the road-model tinygrad environment globally.
+for _k, _v in {"DEV": "QCOM", "IMAGE": "0", "FLOAT16": "0", "NOLOCALS": "1", "OPENPILOT_HACKS": "1"}.items():
+  os.environ[_k] = _v
 
 import numpy as np
 from msgq.visionipc import VisionIpcClient, VisionStreamType
