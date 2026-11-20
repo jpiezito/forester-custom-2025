@@ -35,7 +35,7 @@ DENIED = (
 )
 OFF_PROCS = (
     "manage_athenad", "manage_sunnylinkd", "updated", "uploader",
-    "sunnylink_registration_manager", "statsd_sp", "models_manager",
+    "sunnylink_registration_manager", "statsd_sp",
     "backup_manager", "mapd_manager", "joystickd",
 )
 
@@ -121,7 +121,7 @@ def validate(root: Path) -> None:
         "bad=[name for name in off if name not in p or p[name].enabled]; "
         "assert not bad, f'Privacy/vehicle-control processes enabled: {bad}'; "
         "assert p['ui'].enabled; "
-        "assert all(name in p and p[name].enabled for name in ('controlsd', 'dmonitoringmodeld', 'dmonitoringd')), 'Monitoring or lateral control disabled'; "
+        "assert all(name in p and p[name].enabled for name in ('controlsd', 'dmonitoringmodeld', 'dmonitoringd', 'models_manager')), 'Monitoring, lateral control or model selector disabled'; "
         "print('PASS: private mode, original 2025 monitoring and lateral control enabled')"
     )
     run(sys.executable, "-c", code, cwd=root)
