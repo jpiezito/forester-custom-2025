@@ -59,7 +59,7 @@ def get_gate():
         decorator_list=[],
     )
     module = ast.fix_missing_locations(ast.Module(body=[fn], type_ignores=[]))
-    namespace = {"SubaruFlags": SimpleNamespace(STEER_RATE_LIMITED=1)}
+    namespace = {"SubaruFlags": SimpleNamespace(STEER_RATE_LIMITED=1), **constants}
     exec(compile(module, str(STATE), "exec"), namespace)
     return namespace["run_gate"]
 
