@@ -1,0 +1,62 @@
+name: Forester TIZI one-visit preflight source checks
+
+on:
+  push:
+    branches: [forester-2025-dm-exclusive]
+    paths:
+      - 'tools/forester/parked_2025_dm_preflight.sh'
+      - 'openpilot/system/manager/process_config.py'
+      - 'tools/forester/compile_2025_dm_tizi.sh'
+      - 'tools/forester/smoke_2025_dm_qcom.py'
+      - 'tools/forester/verify_2025_only_dm.py'
+      - '.github/workflows/forester-2025-parked-preflight.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parked-preflight-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: forester-2025-dm-exclusive
+          submodules: false
+          lfs: false
+          persist-credentials: false
+
+      - name: Shell syntax and fail-closed x86 guard
+        run: |
+          set -euo pipefail
+          bash -n tools/forester/parked_2025_dm_preflight.sh
+          bash -n tools/forester/compile_2025_dm_tizi.sh
+          set +e
+          result="$(bash tools/forester/parked_2025_dm_preflight.sh --offroad-confirmed 2>&1)"
+          code=$?
+          set -e
+          echo "$result"
+          test "$code" -eq 2
+          grep -q "a real Qualcomm TIZI device is required" <<< "$result"
+
+      - name: Check privacy exclusions and mandatory offroad guard
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manager = Path('openpilot/system/manager/process_config.py').read_text()
+          script = Path('tools/forester/parked_2025_dm_preflight.sh').read_text()
+          for name in ('manage_athenad', 'uploader', 'manage_sunnylinkd', 'sunnylink_uploader'):
+            lines = [line for line in manager.splitlines() if f'"{name}"' in line and ('Process(' in line)]
+            assert lines and all('enabled=not FORESTER_PRIVATE_TEST_MODE' in line for line in lines), (name, lines)
+          assert 'FORESTER_PRIVATE_TEST_MODE = True' in manager
+          assert 'if not p.get_bool("IsOffroad"):' in script
+          assert 'smoke_2025_dm_qcom.py --offroad-confirmed' in script
+          assert 'verify_2025_only_dm.py --require-qcom-smoke' in script
+          print('PASS: checked private-process exclusions and parked-only preflight steps')
+          PY
+
+      - name: Validate original 2025 model source gate
+        run: |
+          python3 tools/forester/verify_2025_only_dm.py
+          echo 'Source-only validation. Real QCOM and live-camera gates remain pending.'
