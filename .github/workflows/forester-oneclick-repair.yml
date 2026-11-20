@@ -5,6 +5,7 @@ on:
     branches: [forester-2025-dm-exclusive]
     paths:
       - 'tools/forester/Repair-Forester.ps1'
+      - 'tools/forester/Repair-Forester.cmd'
       - 'tools/forester/prepare_onevisit_candidate.sh'
       - 'tools/forester/test_small_model_catalog.py'
       - 'tools/forester/parked_2025_dm_preflight.sh'
@@ -109,14 +110,14 @@ jobs:
             tools/forester/test_mpurnell1_steering_gate.py
           (cd dist && sha256sum forester-2025-source-overlay.tar.gz > forester-2025-source-overlay.sha256)
           cp tools/forester/Repair-Forester.ps1 dist/
+          cp tools/forester/Repair-Forester.cmd dist/
           cat > dist/README-FIRST.txt <<'EOF'
           Forester comma 3X / TIZI original 2025 DM candidate REPAIR - NOT ROAD-READY
           
           1. Extract this GitHub Actions artifact on your Windows PC.
           2. While the car is parked, connect PC and comma 3X to the same Wi-Fi.
-          3. In Windows PowerShell, from the extracted folder:
-               .\Repair-Forester.ps1
-             Use -DeviceIP <device IP> if different from 192.168.1.168.
+          3. Double-click Repair-Forester.cmd from the extracted folder.
+             For another IP, launch Repair-Forester.ps1 -DeviceIP <address> in PowerShell.
           4. The script verifies the payload checksum, copies one archive, and
              stages a separate candidate at /data/forester-2025dm-v2-candidate.
              It runs source, Qualcomm compiler, and synthetic model checks.
