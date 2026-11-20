@@ -12,12 +12,13 @@ Do not install this branch until full TIZI on-device validation is complete.
 """
 import openpilot.cereal.messaging as messaging
 from openpilot.common.params import Params
-from openpilot.common.realtime import config_realtime_process
+from openpilot.common.forester_dm_realtime import configure_2025_dm_realtime
 from openpilot.selfdrive.monitoring.forester_2025_policy import DriverMonitoring
 
 
 def dmonitoringd_thread():
-  config_realtime_process([0, 1, 2, 3], 5)
+  # Preserve real-time priority while respecting the active AGNOS CPU cpuset.
+  configure_2025_dm_realtime([0, 1, 2, 3])
 
   params = Params()
   pm = messaging.PubMaster(["driverMonitoringState"])
