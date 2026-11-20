@@ -41,7 +41,6 @@ jobs:
             openpilot/common/forester_dm_realtime.py \
             openpilot/selfdrive/monitoring/dmonitoringd.py \
             openpilot/selfdrive/modeld/dmonitoringmodeld.py \
-            openpilot/common/forester_dm_realtime.py \
             openpilot/selfdrive/modeld/forester_2025_tizi_runtime.py \
             tools/forester/verify_2025_only_dm.py \
             tools/forester/smoke_2025_dm_qcom.py
@@ -90,6 +89,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           tar -czf dist/forester-2025-source-overlay.tar.gz \
+            openpilot/common/forester_dm_realtime.py \
             openpilot/selfdrive/modeld/dmonitoringmodeld.py \
             openpilot/selfdrive/modeld/forester_2025_tizi_runtime.py \
             openpilot/selfdrive/modeld/forester_2025_wire.py \
