@@ -25,7 +25,7 @@ from msgq.visionipc import VisionIpcClient
 from openpilot.cereal.visionipc import VisionStreamType
 
 from openpilot.cereal.messaging import PubMaster, SubMaster
-from openpilot.common.realtime import config_realtime_process
+from openpilot.common.forester_dm_realtime import configure_2025_dm_realtime
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.transformations.camera import _ar_ox_fisheye, _os_fisheye
 from openpilot.common.transformations.model import dmonitoringmodel_intrinsics
@@ -33,18 +33,10 @@ from openpilot.selfdrive.modeld.forester_2025_tizi_runtime import Original2025DM
 
 
 def main():
-  # AGNOS may restrict this process to a subset of CPUs. Requesting an
-  # unavailable core makes sched_setaffinity fail with EINVAL before DM starts.
-  # Preserve the original core 7 when permitted, otherwise use the highest
-  # available core, and retain the original SCHED_FIFO priority.
-  available_cores = os.sched_getaffinity(0)
-  if not available_cores:
-    raise RuntimeError("2025 driver monitoring has no permitted CPU cores")
-  dm_core = 7 if 7 in available_cores else max(available_cores)
-  if dm_core != 7:
-    cloudlog.warning("2025 DM: CPU 7 unavailable; selecting CPU %d from %s",
-                     dm_core, sorted(available_cores))
-  config_realtime_process(dm_core, 5)
+  # AGNOS may restrict this process to a cpuset that excludes CPU 7.
+  selected = configure_2025_dm_realtime([7], single=True)
+  if selected != [7]:
+    cloudlog.warning(f"2025 DM neural runtime: CPU 7 unavailable; selected {selected}")
 
   cloudlog.warning("connecting original 2025 driver monitoring to cabin stream")
   client = VisionIpcClient("camerad", VisionStreamType.VISION_STREAM_CABIN, True)
