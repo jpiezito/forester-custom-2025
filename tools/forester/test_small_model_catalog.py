@@ -11,7 +11,7 @@ data = json.loads((models / "forester_pinned_qcom_v25.json").read_text(encoding=
 bundles = data["bundles"]
 assert len(bundles) == 72, f"Expected 72 small models, found {len(bundles)}"
 assert len({b["ref"] for b in bundles}) == 72, "Duplicate model refs"
-assert len({b["short_name"] for b in bundles}) == 72, "Duplicate short names"
+# Official source reuses PM and OPM; identity is the unique model ref, not the short code.
 
 for b in bundles:
   match = re.search(r"\(([A-Za-z]+) (\d{2}), (202[56])\)$", b["display_name"])
