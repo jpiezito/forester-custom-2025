@@ -23,7 +23,7 @@ def cls_method(path, cls_name, method_name):
 
 def stock_sha(path):
   data = (ROOT / path).read_bytes()
-  return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\\0" + data).hexdigest()
+  return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
 
 
 def compile_snippet(name, args, statements, symbols):
