@@ -20,6 +20,20 @@ if ($actual -ne $expected) {
   throw "Repair bundle checksum mismatch: stopped without connecting to device."
 }
 Write-Host "PASS: repair bundle checksum verified"
+# Fail fast if IP changed or device is offline, rather than hang on SSH.
+$probe = New-Object System.Net.Sockets.TcpClient
+try {
+  $pending = $probe.BeginConnect($DeviceIP, 22, $null, $null)
+  if (-not $pending.AsyncWaitHandle.WaitOne(4000, $false)) {
+    throw "Cannot reach $($DeviceIP):22 (timeout). Read the current IP on comma 3X under Settings > Network, check both devices are on the same Wi-Fi, and confirm SSH access."
+  }
+  $probe.EndConnect($pending)
+} catch {
+  throw "SSH connectivity check failed at $($DeviceIP):22. Read the current comma 3X Wi-Fi IP in Settings > Network. Details: $($_.Exception.Message)"
+} finally {
+  $probe.Close()
+}
+Write-Host "PASS: comma 3X SSH port reachable at $($DeviceIP):22"
 $hostSpec = "comma@" + $DeviceIP
 $logDirectory = Join-Path $HOME "Desktop\ForesterLogs"
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
@@ -30,7 +44,7 @@ $log = Join-Path $logDirectory "forester-onevisit-install.txt"
 # Base64 is ASCII, so the PowerShell-to-SSH pipe cannot corrupt the tarball.
 # The remote compares SHA256 before extracting anything.
 $remoteArchive = "/data/forester-2025-source-overlay.tar.gz"
-$remote = "set -eu; umask 077; base64 -d > /data/forester-2025-source-overlay.tar.gz.part; mv /data/forester-2025-source-overlay.tar.gz.part $remoteArchive; printf '%s  %s\n' '$expected' '$remoteArchive' | sha256sum -c -; mkdir -p /data/forester-2025-repair-payload; tar -xzf $remoteArchive -C /data/forester-2025-repair-payload; bash /data/forester-2025-repair-payload/tools/forester/prepare_onevisit_candidate.sh --offroad-confirmed"
+$remote = "set -eu; umask 077; base64 -di > /data/forester-2025-source-overlay.tar.gz.part; mv /data/forester-2025-source-overlay.tar.gz.part $remoteArchive; printf '%s  %s\n' '$expected' '$remoteArchive' | sha256sum -c -; mkdir -p /data/forester-2025-repair-payload; tar -xzf $remoteArchive -C /data/forester-2025-repair-payload; bash /data/forester-2025-repair-payload/tools/forester/prepare_onevisit_candidate.sh --offroad-confirmed"
 Write-Host "Opening ONE connection to $hostSpec for verified transfer and parked preparation..."
 Write-Host "Saving output to $log"
 $encoded = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($archive))
