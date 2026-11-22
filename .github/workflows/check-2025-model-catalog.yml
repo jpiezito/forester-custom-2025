@@ -37,7 +37,8 @@ jobs:
               counts=Counter(str(x.get("minimum_selector_version")) for x in bundles)
               print("MIN_SELECTOR_COUNTS:",dict(counts))
               compatible=[x for x in bundles if str(x.get("minimum_selector_version", "")).isdigit() and 9<=int(x["minimum_selector_version"])<=10]
-              print("2025_COMPATIBLE_9_TO_10:",len(compatible))\n              print("MIN_SELECTOR_TYPE:", type(bundles[0]["minimum_selector_version"]).__name__ if bundles else None)
+              print("2025_COMPATIBLE_9_TO_10:",len(compatible))
+              print("MIN_SELECTOR_TYPE:", type(bundles[0]["minimum_selector_version"]).__name__ if bundles else None)
               print("2025_NAMES:",[x.get("display_name") for x in compatible[:100]])
               if bundles:print("SAMPLE_BUNDLE_KEYS:",list(bundles[0].keys()),"SAMPLE_NAME:",bundles[0].get("display_name"))
             except Exception as e:
