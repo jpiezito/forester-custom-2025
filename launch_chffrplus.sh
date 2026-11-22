@@ -4,6 +4,11 @@ DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 source "$DIR/launch_env.sh"
 
+# This historical TIZI build must never inherit a newer AGNOS target.
+if [ -f /AGNOS ] && [ "${MODEL:-}" = "comma tizi" ]; then
+  export AGNOS_VERSION="13.1"
+fi
+
 function agnos_init {
   # TODO: move this to agnos
   sudo rm -f /data/etc/NetworkManager/system-connections/*.nmmeta
@@ -72,6 +77,12 @@ function launch {
   # hardware specific init
   if [ -f /AGNOS ]; then
     agnos_init
+    # The updater normally reboots. If it returns without the required OS,
+    # leave a diagnostic and do not start the historical driving stack.
+    if [ "${MODEL:-}" = "comma tizi" ] && [ "$(cat /VERSION 2>/dev/null)" != "13.1" ]; then
+      echo "AGNOS 13.1 required; updater returned before target OS boot. Manager not started." >&2
+      exit 1
+    fi
   fi
 
   # write tmux scrollback to a file
