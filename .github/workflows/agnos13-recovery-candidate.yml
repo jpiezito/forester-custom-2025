@@ -1,0 +1,117 @@
+name: Build historical AGNOS 13.1 USB recovery candidate
+on:
+  push:
+    branches: [forester-2025.002.000-agnos13.1-clean]
+    paths: ['.github/workflows/agnos13-recovery-candidate.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: commaai/flash
+          ref: d604aa7490be4bc2bc53da128bd05dd597427cd5
+          path: flash
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: commaai/openpilot
+          ref: 5164555c4f4d6ba2cc6e7c12be785c58f7671087
+          path: historical
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - uses: actions/checkout@v5
+        with:
+          repository: sunnypilot/sunnypilot
+          ref: 4962753e47d58f6c86fc284710b6a444ae45788f
+          path: sp
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Match exact official historical firmware and complete manifest
+        run: |
+          set -euo pipefail
+          grep -F 'AGNOS_VERSION="13.1"' historical/launch_env.sh
+          cmp historical/system/hardware/tici/agnos.json sp/system/hardware/tici/agnos.json
+          cmp historical/system/hardware/tici/all-partitions.json sp/system/hardware/tici/all-partitions.json
+          mkdir -p flash/public/agnos13
+          cp historical/system/hardware/tici/{agnos,all-partitions}.json flash/public/agnos13/
+          cp flash/src/QDL/programmer.bin flash/public/agnos13/programmer.bin
+          python3 - <<'PY'
+          import hashlib,json,pathlib,re
+          root=pathlib.Path("flash/public/agnos13")
+          for name,sha in [('agnos.json','d93963cf2c043acdc8f5350e7be2a734985c4dd1'),('all-partitions.json','ebffc01dfd4ef6231bd9507bc91f3a8a5b494ad7')]:
+              b=(root/name).read_bytes()
+              assert hashlib.sha1(b'blob '+str(len(b)).encode()+b'\x00'+b).hexdigest()==sha, name
+          full=json.loads((root/'all-partitions.json').read_text())
+          update=json.loads((root/'agnos.json').read_text())
+          assert len(full)==33 and len(update)==7
+          assert sorted(x['gpt']['lun'] for x in full if 'gpt' in x)==list(range(6))
+          assert {x['name'] for x in full if x['name'].startswith('userdata_')}=={'userdata_30','userdata_89','userdata_90'}
+          byname={x['name']:x for x in full}
+          assert all(byname[x['name']]['hash_raw']==x['hash_raw'] for x in update)
+          for image in full+update:
+              assert image['url'].startswith('https://commadist.azureedge.net/agnosupdate/')
+              assert re.fullmatch('[a-f0-9]{64}',image['hash'])
+              assert re.fullmatch('[a-f0-9]{64}',image['hash_raw'])
+          print('PASS: pinned historical manifests and all seven update hashes match')
+          PY
+      - name: Pin the offline recovery browser to TIZI and historical manifests
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('flash/src/config.js')
+          p.write_text("""const config = {
+            manifests: { release_tizi: '/agnos13/all-partitions.json' },
+            loader: { url: '/agnos13/programmer.bin' },
+          }
+          export default config
+          """)
+          p=Path('flash/src/utils/manager.js')
+          s=p.read_text()
+          start=s.index('      if (deviceType == 32)')
+          end=s.index('\n\n      try {',start)
+          s=s[:start]+"""      if (deviceType !== 33) {
+                  throw new Error('Historical AGNOS 13.1 candidate requires comma 3X (TIZI)')
+                }
+                this.manifestUrl = config.manifests.release_tizi"""+s[end:]
+          s=s.replace("const FAST_MODE = new URLSearchParams(window.location.search).has('fast')", "const FAST_MODE = false")
+          p.write_text(s)
+          p=Path('flash/index.html')
+          s=p.read_text()
+          s=s.replace('<title>flash.comma.ai</title>', '<title>AGNOS 13.1 historical recovery candidate</title>')
+          p.write_text(s)
+          PY
+      - uses: oven-sh/setup-bun@v2
+      - name: Build pinned upstream browser application
+        working-directory: flash
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+      - name: Record recovery limitations; no hardware is flashed in CI
+        run: |
+          test -s flash/dist/agnos13/agnos.json
+          test -s flash/dist/agnos13/all-partitions.json
+          test -s flash/dist/agnos13/programmer.bin
+          test -s flash/dist/index.html
+          cat > flash/dist/README.txt <<'EOF'
+          HISTORICAL AGNOS 13.1 USB RECOVERY ENGINEERING CANDIDATE
+          Not an approved installation. No hardware boot or flash validation.
+          Pinned official historical firmware manifests and upstream flasher.
+          This package is firmware recovery only, not a Sunnypilot installer.
+          Requires complete historical image retrieval; firmware images are
+          referenced by their upstream URLs, not included in this package.
+          Do not use for vehicle operation or run the destructive flash
+          procedure before independent hardware and recovery validation.
+          EOF
+      - uses: actions/upload-artifact@v6
+        with:
+          name: agnos13-tizi-recovery-browser-UNTESTED
+          path: flash/dist/
+          retention-days: 7
