@@ -1,0 +1,54 @@
+name: Diagnose historical installer reset
+on:
+  workflow_dispatch:
+  push:
+    branches: [forester-2025.002.000-agnos13.1-clean]
+    paths: ['.github/workflows/diagnose-historical-installer.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Check actual historical tag and repository names
+        shell: bash
+        run: |
+          set -u
+          for repo in sunnypilot/sunnypilot sunnypilot/openpilot; do
+            echo "::group::$repo"
+            GIT_TERMINAL_PROMPT=0 timeout 30 git ls-remote --exit-code "https://github.com/$repo.git" refs/tags/v2025.002.000 refs/heads/v2025.002.000 || echo "Reference or repository not accessible"
+            echo "::endgroup::"
+          done
+      - name: Inspect installer responses without executing binaries
+        shell: bash
+        run: |
+          mkdir -p /tmp/installer-inspection
+          i=0
+          for url in https://installer.comma.ai/sunnypilot/v2025.002.000 https://install.sunnypilot.ai/v2025.002.000 https://release.sunnypilot.ai; do
+            i=$((i+1))
+            echo "::group::$url"
+            if curl -fLsS --max-time 45 --retry 1 -D "/tmp/installer-inspection/$i.headers" "$url" -o "/tmp/installer-inspection/$i.bin"; then
+              file "/tmp/installer-inspection/$i.bin"
+              sha256sum "/tmp/installer-inspection/$i.bin"
+              strings "/tmp/installer-inspection/$i.bin" | grep -Ei 'github.com/(commaai|sunnypilot)/|v2025\.002\.000|release-tizi|Installing sp/' | cut -c1-300 | head -40 || true
+            else
+              echo 'Installer retrieval failed'
+            fi
+            echo "::endgroup::"
+          done
+      - name: Probe seven historical OTA image URLs (read-only)
+        shell: bash
+        run: |
+          curl -fLsS --max-time 45 https://raw.githubusercontent.com/commaai/openpilot/5164555c4f4d6ba2cc6e7c12be785c58f7671087/system/hardware/tici/agnos.json -o /tmp/agnos13.json
+          python3 - <<'PY'
+          import json, subprocess, concurrent.futures
+          rows=json.load(open('/tmp/agnos13.json'))
+          assert len(rows)==7
+          def probe(p):
+              r=subprocess.run(['curl','-sSLI','--max-time','25','-o','/dev/null','-w','%{http_code}',p['url']],capture_output=True,text=True)
+              return p['name'],r.stdout,r.returncode,r.stderr.strip()
+          with concurrent.futures.ThreadPoolExecutor(max_workers=7) as pool:
+              for name,status,rc,err in pool.map(probe,rows):
+                  print(f'{name}: HTTP {status}, curl exit {rc} {err}')
+          PY
