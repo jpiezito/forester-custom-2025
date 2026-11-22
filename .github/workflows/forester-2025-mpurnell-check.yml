@@ -8,6 +8,7 @@ on:
       - 'opendbc_repo/opendbc/car/subaru/carstate.py'
       - 'selfdrive/car/car_specific.py'
       - 'tools/test_subaru_quiet_port.py'
+      - 'launch_chffrplus.sh'
       - '.github/workflows/forester-2025-mpurnell-check.yml'
   workflow_dispatch:
 
@@ -30,3 +31,29 @@ jobs:
         run: |
           grep -F 'export AGNOS_VERSION="13.1"' launch_env.sh
           grep -F 'MODEL_URL = "https://docs.sunnypilot.ai/driving_models_v8.json"' sunnypilot/models/fetcher.py
+      - name: Validate historical launcher version pin and fail-closed startup using fake OS files
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n launch_chffrplus.sh
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess, tempfile, os
+          src=Path('launch_chffrplus.sh').read_text()
+          assert src.count('export AGNOS_VERSION="13.1"') == 1
+          assert src.index('agnos_init\n    # The updater') < src.index('./manager.py')
+          with tempfile.TemporaryDirectory() as d:
+              root=Path(d)
+              (root/'AGNOS').touch()
+              version=root/'VERSION'
+              pin=src[src.index('# This historical TIZI build'):src.index('function agnos_init')]
+              guard=src[src.index('    # The updater normally'):src.index('  # write tmux')]
+              guard=guard[:guard.rfind('  fi')]
+              script=(pin+guard+'\nprintf "%s\\n" "$AGNOS_VERSION"\n').replace('/AGNOS',str(root/'AGNOS')).replace('/VERSION',str(version))
+              for installed, expected in [('19.9',1),('13.1',0)]:
+                  version.write_text(installed+'\n')
+                  p=subprocess.run(['bash','-c',script],env=dict(os.environ,MODEL='comma tizi',AGNOS_VERSION='19.9'),capture_output=True,text=True)
+                  assert p.returncode==expected,(installed,p.returncode,p.stderr)
+                  if expected==0: assert p.stdout.strip()=='13.1',p.stdout
+              print('PASS: 19.9 is blocked, 13.1 target cannot inherit 19.9')
+          PY
