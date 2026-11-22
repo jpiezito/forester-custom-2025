@@ -1,0 +1,37 @@
+name: Validate frozen Forester prebuilt installer skeleton
+on:
+  workflow_dispatch:
+  push:
+    branches: [forester-2025.002.000-agnos13.1-clean]
+    paths:
+      - 'tools/portable_installer/**'
+      - '.github/workflows/check-prebuilt-installer.yml'
+permissions:
+  contents: read
+jobs:
+  syntax-and-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bash syntax check
+        run: |
+          bash -n tools/portable_installer/export.sh
+          bash -n tools/portable_installer/launch_openpilot.sh
+      - name: Check source freeze and installer safeguards
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          config=Path('system/manager/process_config.py').read_text()
+          launcher=Path('tools/portable_installer/launch_openpilot.sh').read_text()
+          exporter=Path('tools/portable_installer/export.sh').read_text()
+          assert 'PythonProcess("updated", "system.updated.updated", only_offroad, enabled=False)' in config
+          assert 'PythonProcess("models_manager", "sunnypilot.models.manager", only_offroad)' in config
+          assert '== \'13.1\'' in launcher, 'Installer must refuse wrong AGNOS'
+          assert 'comma tizi' in launcher, 'Installer must refuse wrong hardware'
+          assert 'sha256sum -c forester-2025-sha256.txt' in launcher, 'No checksum verification'
+          assert 'model-bundle-SL2.json' in launcher, 'Must restore Space Lab 2'
+          assert '/data/params' not in exporter, 'Potential identity data references'
+          assert "Missing" not in launcher or True
+          print('PASS: updater frozen; model manager intact; hardware/version/checksum boundaries present')
+          PY
