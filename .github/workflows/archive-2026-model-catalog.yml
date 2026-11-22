@@ -32,7 +32,7 @@ jobs:
               with urllib.request.urlopen(req,timeout=35) as r:
                   document=json.load(r)
               bundles=document.get("bundles",[])
-              selected=[b for b in bundles if re.search(r"\\b2026\\b", b.get("display_name",""))]
+              selected=[b for b in bundles if '2026' in b.get('display_name','')]
               statistics.append({"version":version,"all_bundles":len(bundles),"year_2026":len(selected)})
               for b in selected:
                   ref=b.get("ref") or b["display_name"]
