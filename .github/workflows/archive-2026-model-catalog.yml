@@ -1,0 +1,81 @@
+name: Archive 2026 Sunnypilot model catalog and artifact references
+on:
+  workflow_dispatch:
+  push:
+    branches: [forester-2025.002.000-agnos13.1-clean]
+    paths: ['.github/workflows/archive-2026-model-catalog.yml']
+permissions:
+  contents: read
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Collect all 2026 model metadata from archived official catalogs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p 2026-models
+          python3 - <<'PY'
+          import csv
+          import json
+          import re
+          import urllib.request
+          from pathlib import Path
+          root=Path("2026-models")
+          merged={}
+          sources={}
+          statistics=[]
+          for version in range(10,27):
+              url=f"https://raw.githubusercontent.com/sunnypilot/sunnypilot-models/gh-pages/docs/driving_models_v{version}.json"
+              req=urllib.request.Request(url,headers={"User-Agent":"ForesterHistoricalModelInventory/1.0"})
+              with urllib.request.urlopen(req,timeout=35) as r:
+                  document=json.load(r)
+              bundles=document.get("bundles",[])
+              selected=[b for b in bundles if re.search(r"\\b2026\\b", b.get("display_name",""))]
+              statistics.append({"version":version,"all_bundles":len(bundles),"year_2026":len(selected)})
+              for b in selected:
+                  ref=b.get("ref") or b["display_name"]
+                  sources.setdefault(ref,[]).append(version)
+                  # Prefer the latest catalog copy, whose download artifacts may have been recompiled.
+                  merged[ref]=b
+              print(f"v{version}: {len(selected)} 2026 entries of {len(bundles)}",flush=True)
+          assert len(merged)>=38, f"Expected >=38 2026 models, found {len(merged)}"
+          archived=[]
+          for key, bundle in merged.items():
+              item={"display_name":bundle.get("display_name"),
+                    "short_name":bundle.get("short_name"),
+                    "ref":bundle.get("ref"),
+                    "generation":bundle.get("generation"),
+                    "runner":bundle.get("runner"),
+                    "minimum_selector_version":bundle.get("minimum_selector_version"),
+                    "is_big":bundle.get("is_big"),
+                    "environment":bundle.get("environment"),
+                    "catalog_versions":sources[key],
+                    "models":bundle.get("models",[])}
+              archived.append(item)
+          archived.sort(key=lambda b:b["display_name"].casefold())
+          (root/"2026-model-manifest.json").write_text(json.dumps({"source":"sunnypilot/sunnypilot-models gh-pages","catalogs":statistics,"models":archived},indent=2)+"\n")
+          with (root/"2026-model-artifacts.csv").open("w",newline="") as f:
+              writer=csv.writer(f)
+              writer.writerow(["display_name","ref","model_type","runner","minimum_selector_version","artifact_file","download_url","sha256","latest_catalog"])
+              for bundle in archived:
+                  for model in bundle["models"]:
+                      art=model.get("artifact",{})
+                      uri=art.get("download_uri",{})
+                      writer.writerow([bundle["display_name"],bundle["ref"],model.get("type"),bundle["runner"],bundle["minimum_selector_version"],art.get("file_name"),uri.get("url"),uri.get("sha256"),max(bundle["catalog_versions"])])
+          (root/"README.txt").write_text(
+              f"Collected {len(archived)} distinct year-2026 driving model records from official Sunnypilot catalogs v10-v26.\n"
+              "Contains catalog metadata, source URLs, artifact SHA256 checksums, and model runner requirements.\n"
+              "No model binaries are downloaded. Not an installation package.\n"
+              "2025.002.000 requires selector 9-10; 2026 models may require newer runners and formats.\n"
+          )
+          print("UNIQUE_YEAR_2026_MODELS",len(archived),flush=True)
+          print("METADATA_ARCHIVE_READY",flush=True)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sunnypilot-2026-model-catalog-metadata
+          path: 2026-models/
+          if-no-files-found: error
+          retention-days: 30
