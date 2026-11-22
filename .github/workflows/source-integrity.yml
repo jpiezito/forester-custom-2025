@@ -1,0 +1,23 @@
+name: Subaru source integrity (static only)
+
+on:
+  push:
+    branches: [development]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  static-source-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify pinned Subaru sources and Python syntax
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+
+# NOTE: This checks integrity/syntax only.
+# It does not compile safety firmware, validate driver monitoring, or produce vehicle firmware.
