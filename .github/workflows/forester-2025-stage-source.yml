@@ -2,7 +2,10 @@ name: Package clean 2025 source for offline staging
 on:
   push:
     branches: [forester-2025.002.000-agnos13.1-clean]
-    paths: ['.github/workflows/forester-2025-stage-source.yml']
+    paths:
+      - '.github/workflows/forester-2025-stage-source.yml'
+      - 'launch_chffrplus.sh'
+      - 'opendbc_repo/opendbc/dbc/generator/subaru/_subaru_global.dbc'
   workflow_dispatch:
 permissions:
   contents: read
