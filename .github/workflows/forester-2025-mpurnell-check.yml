@@ -9,6 +9,9 @@ on:
       - 'selfdrive/car/car_specific.py'
       - 'tools/test_subaru_quiet_port.py'
       - 'tools/forester_sng_preflight.py'
+      - 'tools/test_subaru_sng_official_release.py'
+      - 'opendbc_repo/opendbc/sunnypilot/car/subaru/stop_and_go.py'
+      - 'opendbc_repo/opendbc/sunnypilot/car/subaru/subarucan_ext.py'
       - 'launch_chffrplus.sh'
       - 'system/manager/process_config.py'
       - '.github/workflows/forester-2025-mpurnell-check.yml'
@@ -27,10 +30,12 @@ jobs:
             selfdrive/car/car_specific.py \
             tools/test_subaru_quiet_port.py \
             tools/forester_sng_preflight.py \
+            tools/test_subaru_sng_official_release.py \
             system/manager/process_config.py
       - name: Run no-dependency Subaru guard and baseline integrity checks
         run: |
           python3 tools/test_subaru_quiet_port.py
+          python3 tools/test_subaru_sng_official_release.py
       - name: Confirm Git updater disabled, driving and model processes retained
         run: |
           python3 - <<'PY'
