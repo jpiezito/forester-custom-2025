@@ -1,0 +1,78 @@
+name: Archive official AGNOS 13.1 TIZI recovery images
+on:
+  push:
+    branches: [forester-ultimate-offline-preservation]
+    paths: ['.github/workflows/archive-agnos13-private.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify original compressed recovery files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess, lzma, re
+          from urllib.parse import urlsplit
+          root=pathlib.Path('preservation/agnos13')
+          out=pathlib.Path('archive')
+          out.mkdir()
+          full=json.loads((root/'all-partitions.json').read_text())
+          update=json.loads((root/'agnos.json').read_text())
+          assert len(full)==33 and len(update)==7
+          files={}
+          for p in full+update:
+              u=urlsplit(p['url'])
+              assert u.scheme=='https' and u.hostname=='commadist.azureedge.net' and u.path.startswith('/agnosupdate/')
+              n=pathlib.PurePosixPath(u.path).name
+              assert re.fullmatch(r'[a-zA-Z0-9_-]+\.img\.xz',n)
+              assert re.fullmatch(r'[a-f0-9]{64}',p['hash'])
+              if n in files:
+                  assert files[n]==p['hash']
+                  continue
+              dest=out/n
+              subprocess.run(['curl','--fail','--location','--retry','4','--connect-timeout','30','--output',str(dest),p['url']],check=True)
+              h=hashlib.sha256()
+              with lzma.open(dest,'rb') as f:
+                  for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+              if h.hexdigest()!=p['hash']: raise RuntimeError('Uncompressed image hash mismatch: '+n)
+              files[n]=p['hash']
+              print('VERIFIED',n,flush=True)
+          for name in ('agnos.json','all-partitions.json'):
+              (out/name).write_bytes((root/name).read_bytes())
+          (out/'verified-images.json').write_text(json.dumps(files,indent=2)+'\n')
+          PY
+          curl --fail --location --retry 3 --output archive/programmer.bin https://raw.githubusercontent.com/commaai/flash/d604aa7490be4bc2bc53da128bd05dd597427cd5/src/QDL/programmer.bin
+          test -s archive/programmer.bin
+          cd archive
+          sha256sum *.img.xz *.json programmer.bin > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish durable private recovery archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=agnos13.1-tizi-private-recovery
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite immutable archive"
+            exit 1
+          fi
+          mkdir -p release-assets
+          for f in archive/*; do
+            if [[ $(stat -c%s "$f") -ge 1900000000 ]]; then
+              split -b 1800M -d -a 3 "$f" "release-assets/$(basename "$f").part-"
+            else
+              cp "$f" release-assets/
+            fi
+          done
+          (cd release-assets && sha256sum * > RELEASE-SHA256SUMS)
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --title "AGNOS 13.1 TIZI private recovery archive" --notes "Official pinned recovery images; verified decompressed artifact hashes. Large assets may be split into numbered parts; reassemble before checking SHA256SUMS. No flash or boot test performed. Archive only."
+          gh release upload "$tag" release-assets/*
+          gh release edit "$tag" --draft=false
+          gh release view "$tag" --json tagName,assets,url
