@@ -17,8 +17,8 @@ from opendbc.sunnypilot.car.subaru import subarucan_ext
 from opendbc.sunnypilot.car.subaru.values_ext import SubaruFlagsSP
 from opendbc.can.parser import CANParser
 
-_SNG_ACC_MIN_DIST = 3
-_SNG_ACC_MAX_DIST = 4.5
+_SNG_ACC_MIN_DIST = 3.0
+_SNG_ACC_MAX_DIST = 4.0
 
 
 class SnGCarController:
@@ -62,8 +62,8 @@ class SnGCarController:
     # 2019-21 Forester: a lead at standstill can be tracked by EyeSight even
     # when the vision model briefly loses its own leadVisible classification.
     # Use EyeSight's existing Car_Follow bit as an additional lead source;
-    # keep the stock 2025 distance-increasing trigger, its 3.0 m threshold,
-    # the 4.5 m validity ceiling, and the stock 15-frame resume burst.
+    # keep the stock distance-increasing trigger and 15-frame resume burst.
+    # The Forester-only trial accepts a tight 3.0 m–4.0 m gap window.
     #
     # This only addresses missing lead gating; it does not change throttle
     # payloads, ESP/EPS limits, Panda safety rules, or driver monitoring.
@@ -87,7 +87,7 @@ class SnGCarController:
       self.last_standstill_frame = frame
 
     # Car state distance-based conditions (EPB only)
-    in_resume_distance = _SNG_ACC_MIN_DIST < close_distance < _SNG_ACC_MAX_DIST
+    in_resume_distance = _SNG_ACC_MIN_DIST <= close_distance <= _SNG_ACC_MAX_DIST
     distance_increasing = (self.prev_close_distance is not None and
                            close_distance > self.prev_close_distance)
     distance_resume_allowed = in_resume_distance and distance_increasing
