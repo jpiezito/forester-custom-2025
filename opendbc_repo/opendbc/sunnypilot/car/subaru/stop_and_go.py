@@ -30,7 +30,8 @@ class SnGCarController:
 
     self.last_standstill_frame = 0
     self.epb_resume_frames_remaining = -1
-    self.prev_close_distance = 0.0
+    # None prevents the initial distance sample from masquerading as lead motion.
+    self.prev_close_distance = None
 
   def update_epb_resume_sequence(self, should_resume: bool) -> bool:
     if self.manual_parking_brake:
@@ -87,7 +88,8 @@ class SnGCarController:
 
     # Car state distance-based conditions (EPB only)
     in_resume_distance = _SNG_ACC_MIN_DIST < close_distance < _SNG_ACC_MAX_DIST
-    distance_increasing = close_distance > self.prev_close_distance
+    distance_increasing = (self.prev_close_distance is not None and
+                           close_distance > self.prev_close_distance)
     distance_resume_allowed = in_resume_distance and distance_increasing
 
     if self.manual_parking_brake:
