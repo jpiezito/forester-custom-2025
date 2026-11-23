@@ -58,7 +58,17 @@ class SnGCarController:
         bool: True if resume command should be sent, False otherwise
     """
 
-    if not CC.enabled or not CC.hudControl.leadVisible:
+    # 2019-21 Forester: a lead at standstill can be tracked by EyeSight even
+    # when the vision model briefly loses its own leadVisible classification.
+    # Use EyeSight's existing Car_Follow bit as an additional lead source;
+    # keep the stock 2025 distance-increasing trigger, its 3.0 m threshold,
+    # the 4.5 m validity ceiling, and the stock 15-frame resume burst.
+    #
+    # This only addresses missing lead gating; it does not change throttle
+    # payloads, ESP/EPS limits, Panda safety rules, or driver monitoring.
+    eyesight_lead = bool(CS.es_distance_msg.get("Car_Follow", 0))
+    lead_seen = CC.hudControl.leadVisible or eyesight_lead
+    if not CC.enabled or not lead_seen:
       return False
 
     close_distance = CS.es_distance_msg["Close_Distance"]
