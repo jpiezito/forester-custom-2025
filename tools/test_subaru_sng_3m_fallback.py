@@ -33,7 +33,7 @@ def controller_type():
     methods.append(node)
   klass = ast.ClassDef(name="SnGCarController", bases=[], keywords=[], body=methods, decorator_list=[])
   mod = ast.fix_missing_locations(ast.Module(body=[klass], type_ignores=[]))
-  globals_ = {"SubaruFlagsSP": SubaruFlagsSP, "SubaruFlags": SubaruFlags, "CAR": SimpleNamespace(SUBARU_FORESTER="SUBARU_FORESTER"), "DT_CTRL": 0.01}
+  globals_ = {"SubaruFlagsSP": SubaruFlagsSP, "SubaruFlags": SubaruFlags, "CAR": SimpleNamespace(SUBARU_FORESTER="SUBARU_FORESTER"), "DT_CTRL": 0.01, "_SNG_ACC_MIN_DIST": 3, "_SNG_ACC_MAX_DIST": 4.5}
   exec(compile(mod, str(SOURCE), "exec"), globals_)
   return globals_["SnGCarController"]
 
