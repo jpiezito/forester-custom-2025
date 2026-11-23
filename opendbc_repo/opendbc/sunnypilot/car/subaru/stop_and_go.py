@@ -66,7 +66,8 @@ class SnGCarController:
     #
     # This only addresses missing lead gating; it does not change throttle
     # payloads, ESP/EPS limits, Panda safety rules, or driver monitoring.
-    eyesight_lead = (self.CP.carFingerprint == CAR.SUBARU_FORESTER and\n                    bool(CS.es_distance_msg.get("Car_Follow", 0)))
+    eyesight_lead = (self.CP.carFingerprint == CAR.SUBARU_FORESTER and
+                    bool(CS.es_distance_msg.get("Car_Follow", 0)))
     lead_seen = CC.hudControl.leadVisible or eyesight_lead
     if not CC.enabled or not lead_seen:
       return False
