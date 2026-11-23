@@ -33,13 +33,13 @@ def controller_type():
     methods.append(node)
   klass = ast.ClassDef(name="SnGCarController", bases=[], keywords=[], body=methods, decorator_list=[])
   mod = ast.fix_missing_locations(ast.Module(body=[klass], type_ignores=[]))
-  globals_ = {"SubaruFlagsSP": SubaruFlagsSP, "SubaruFlags": SubaruFlags, "DT_CTRL": 0.01}
+  globals_ = {"SubaruFlagsSP": SubaruFlagsSP, "SubaruFlags": SubaruFlags, "CAR": SimpleNamespace(SUBARU_FORESTER="SUBARU_FORESTER"), "DT_CTRL": 0.01}
   exec(compile(mod, str(SOURCE), "exec"), globals_)
   return globals_["SnGCarController"]
 
 def make_case(eyesight_lead=True, model_lead=False, enabled=True, standstill=True):
   Control = controller_type()
-  c = Control(SimpleNamespace(flags=0), SimpleNamespace(flags=SubaruFlagsSP.STOP_AND_GO))
+  c = Control(SimpleNamespace(flags=0, carFingerprint="SUBARU_FORESTER"), SimpleNamespace(flags=SubaruFlagsSP.STOP_AND_GO))
   cc = SimpleNamespace(enabled=enabled, hudControl=SimpleNamespace(leadVisible=model_lead))
   cs = SimpleNamespace(es_distance_msg={"Car_Follow": int(eyesight_lead), "Close_Distance": 2.95},
                        out=SimpleNamespace(standstill=standstill))
@@ -93,9 +93,16 @@ class TestSng3mFallback(unittest.TestCase):
     cs.es_distance_msg["Close_Distance"] = 3.2
     self.assertFalse(c.update_stop_and_go(cc, cs, 101))
 
+  def test_eyesight_fallback_is_forester_only(self):
+    c, cc, cs = make_case(eyesight_lead=True, model_lead=False)
+    c.CP.carFingerprint = "SUBARU_IMPREZA_2020"
+    c.update_stop_and_go(cc, cs, 100)
+    cs.es_distance_msg["Close_Distance"] = 3.1
+    self.assertFalse(c.update_stop_and_go(cc, cs, 101))
+
   def test_manual_brake_option_unchanged(self):
     Control = controller_type()
-    c = Control(SimpleNamespace(flags=0), SimpleNamespace(flags=SubaruFlagsSP.STOP_AND_GO_MANUAL_PARKING_BRAKE))
+    c = Control(SimpleNamespace(flags=0, carFingerprint="SUBARU_FORESTER"), SimpleNamespace(flags=SubaruFlagsSP.STOP_AND_GO_MANUAL_PARKING_BRAKE))
     self.assertTrue(c.manual_parking_brake)
 
 if __name__ == "__main__":
