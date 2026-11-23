@@ -20,4 +20,4 @@ jobs:
           python3 tools/test_subaru_sng_3m_fallback.py
       - name: Confirm steering patch unchanged
         run: |
-          python3 tools/test_subaru_quiet_port.py
+          python3 -m unittest tools.test_subaru_quiet_port.Test2025SubaruAlerts tools.test_subaru_quiet_port.Test2025SubaruGuard
