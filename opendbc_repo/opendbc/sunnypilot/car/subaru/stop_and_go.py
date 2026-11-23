@@ -11,7 +11,7 @@ from enum import StrEnum
 from opendbc.car import Bus, structs, DT_CTRL
 from opendbc.car.can_definitions import CanData
 from opendbc.car.interfaces import CarStateBase
-from opendbc.car.subaru.values import SubaruFlags
+from opendbc.car.subaru.values import SubaruFlags, CAR
 
 from opendbc.sunnypilot.car.subaru import subarucan_ext
 from opendbc.sunnypilot.car.subaru.values_ext import SubaruFlagsSP
@@ -66,7 +66,7 @@ class SnGCarController:
     #
     # This only addresses missing lead gating; it does not change throttle
     # payloads, ESP/EPS limits, Panda safety rules, or driver monitoring.
-    eyesight_lead = bool(CS.es_distance_msg.get("Car_Follow", 0))
+    eyesight_lead = (self.CP.carFingerprint == CAR.SUBARU_FORESTER and\n                    bool(CS.es_distance_msg.get("Car_Follow", 0)))
     lead_seen = CC.hudControl.leadVisible or eyesight_lead
     if not CC.enabled or not lead_seen:
       return False
