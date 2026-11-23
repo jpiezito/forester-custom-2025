@@ -18,25 +18,27 @@ def inspect(params, enable=False):
   if not car_data:
     raise RuntimeError("CarParams unavailable. Drive once then run this while parked.")
 
-  cp = car.CarParams.from_bytes(car_data)
-  if cp.brand != "subaru" or "FORESTER" not in cp.carFingerprint.upper():
-    raise RuntimeError(f"Not a cached Subaru Forester: {cp.brand} / {cp.carFingerprint}")
-  if cp.flags & (SubaruFlags.GLOBAL_GEN2 | SubaruFlags.HYBRID | SubaruFlags.PREGLOBAL):
-    raise RuntimeError("This helper only supports the 2019-21 global Forester with EPB.")
+  # cereal's from_bytes is a context manager; the decoded values must be
+  # inspected while it is open, rather than reading the context manager itself.
+  with car.CarParams.from_bytes(car_data) as cp:
+    if cp.brand != "subaru" or "FORESTER" not in cp.carFingerprint.upper():
+      raise RuntimeError(f"Not a cached Subaru Forester: {cp.brand} / {cp.carFingerprint}")
+    if cp.flags & (SubaruFlags.GLOBAL_GEN2 | SubaruFlags.HYBRID | SubaruFlags.PREGLOBAL):
+      raise RuntimeError("This helper only supports the 2019-21 global Forester with EPB.")
 
-  print("=== SUNNYPILOT 2025 FORESTER STOP-AND-GO PREFLIGHT ===")
-  print("Detected vehicle:", cp.carFingerprint)
-  print("Stop and Go setting:", params.get_bool("SubaruStopAndGo"))
-  print("Manual parking brake setting:", params.get_bool("SubaruStopAndGoManualParkingBrake"))
-  print("CarParams.autoResumeSng:", cp.autoResumeSng)
-  print("CarParams.openpilotLongitudinalControl:", cp.openpilotLongitudinalControl)
+    print("=== SUNNYPILOT 2025 FORESTER STOP-AND-GO PREFLIGHT ===")
+    print("Detected vehicle:", cp.carFingerprint)
+    print("Stop and Go setting:", params.get_bool("SubaruStopAndGo"))
+    print("Manual parking brake setting:", params.get_bool("SubaruStopAndGoManualParkingBrake"))
+    print("CarParams.autoResumeSng:", cp.autoResumeSng)
+    print("CarParams.openpilotLongitudinalControl:", cp.openpilotLongitudinalControl)
 
   sp_data = params.get("CarParamsSP") or params.get("CarParamsSPCache")
   if sp_data:
-    sp = custom.CarParamsSP.from_bytes(sp_data)
-    print("Cached controller SNG enabled:", bool(sp.flags & SubaruFlagsSP.STOP_AND_GO))
-    print("Cached manual-brake SNG enabled:", bool(sp.flags & SubaruFlagsSP.STOP_AND_GO_MANUAL_PARKING_BRAKE))
-    print("Cached panda SNG safety flag:", bool(sp.safetyParam & SubaruSafetyFlagsSP.STOP_AND_GO))
+    with custom.CarParamsSP.from_bytes(sp_data) as sp:
+      print("Cached controller SNG enabled:", bool(sp.flags & SubaruFlagsSP.STOP_AND_GO))
+      print("Cached manual-brake SNG enabled:", bool(sp.flags & SubaruFlagsSP.STOP_AND_GO_MANUAL_PARKING_BRAKE))
+      print("Cached panda SNG safety flag:", bool(sp.safetyParam & SubaruSafetyFlagsSP.STOP_AND_GO))
   else:
     print("Cached controller parameters: currently unavailable; cannot verify active flags")
 
