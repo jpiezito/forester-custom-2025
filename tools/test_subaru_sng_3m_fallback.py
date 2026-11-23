@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Offline synthetic regression checks for 2019 Forester 3.0 m SNG lead fallback.
 
-Loads the unmodified update_stop_and_go method from our source through AST.
+Loads the actual update_stop_and_go method from our modified source through AST.
 No CAN sends, no device access and no production imports.
 """
 import ast
@@ -33,7 +33,13 @@ def controller_type():
     methods.append(node)
   klass = ast.ClassDef(name="SnGCarController", bases=[], keywords=[], body=methods, decorator_list=[])
   mod = ast.fix_missing_locations(ast.Module(body=[klass], type_ignores=[]))
-  globals_ = {"SubaruFlagsSP": SubaruFlagsSP, "SubaruFlags": SubaruFlags, "CAR": SimpleNamespace(SUBARU_FORESTER="SUBARU_FORESTER"), "DT_CTRL": 0.01, "_SNG_ACC_MIN_DIST": 3, "_SNG_ACC_MAX_DIST": 4.5}
+  constants = {node.targets[0].id: ast.literal_eval(node.value) for node in tree.body
+               if isinstance(node, ast.Assign) and len(node.targets) == 1
+               and isinstance(node.targets[0], ast.Name)
+               and node.targets[0].id in ("_SNG_ACC_MIN_DIST", "_SNG_ACC_MAX_DIST")}
+  assert constants == {"_SNG_ACC_MIN_DIST": 3.0, "_SNG_ACC_MAX_DIST": 4.0}, constants
+  globals_ = {"SubaruFlagsSP": SubaruFlagsSP, "SubaruFlags": SubaruFlags,
+              "CAR": SimpleNamespace(SUBARU_FORESTER="SUBARU_FORESTER"), "DT_CTRL": 0.01, **constants}
   exec(compile(mod, str(SOURCE), "exec"), globals_)
   return globals_["SnGCarController"]
 
@@ -50,7 +56,7 @@ class TestSng3mFallback(unittest.TestCase):
     c, cc, cs = make_case(eyesight_lead=True, model_lead=False)
     self.assertFalse(c.update_stop_and_go(cc, cs, 100))
     cs.es_distance_msg["Close_Distance"] = 3.0
-    self.assertFalse(c.update_stop_and_go(cc, cs, 101))  # stock strict > 3.0
+    self.assertTrue(c.update_stop_and_go(cc, cs, 101))  # resume threshold is 3.0 m, inclusive
     cs.es_distance_msg["Close_Distance"] = 3.019607
     self.assertTrue(c.update_stop_and_go(cc, cs, 102))
     self.assertTrue(c.update_stop_and_go(cc, cs, 103))
@@ -81,11 +87,36 @@ class TestSng3mFallback(unittest.TestCase):
     cs.es_distance_msg["Close_Distance"] = 3.1
     self.assertFalse(c.update_stop_and_go(cc, cs, 102))
 
-  def test_original_upper_bound_preserved(self):
+  def test_exact_4m_upper_boundary(self):
     c, cc, cs = make_case()
-    c.update_stop_and_go(cc, cs, 100)
-    cs.es_distance_msg["Close_Distance"] = 4.5
+    self.assertFalse(c.update_stop_and_go(cc, cs, 100))
+    cs.es_distance_msg["Close_Distance"] = 4.0
+    self.assertTrue(c.update_stop_and_go(cc, cs, 101))
+
+  def test_above_4m_never_starts_resume(self):
+    for distance in (4.00001, 4.5, 5.0):
+      with self.subTest(distance=distance):
+        c, cc, cs = make_case()
+        self.assertFalse(c.update_stop_and_go(cc, cs, 100))
+        cs.es_distance_msg["Close_Distance"] = distance
+        self.assertFalse(c.update_stop_and_go(cc, cs, 101))
+
+  def test_below_3m_never_starts_resume(self):
+    for distance in (2.98, 2.999):
+      with self.subTest(distance=distance):
+        c, cc, cs = make_case()
+        cs.es_distance_msg["Close_Distance"] = 2.5
+        self.assertFalse(c.update_stop_and_go(cc, cs, 100))
+        cs.es_distance_msg["Close_Distance"] = distance
+        self.assertFalse(c.update_stop_and_go(cc, cs, 101))
+
+  def test_first_sample_cannot_fake_lead_movement(self):
+    c, cc, cs = make_case()
+    cs.es_distance_msg["Close_Distance"] = 3.5
+    self.assertFalse(c.update_stop_and_go(cc, cs, 100))
     self.assertFalse(c.update_stop_and_go(cc, cs, 101))
+    cs.es_distance_msg["Close_Distance"] = 3.52
+    self.assertTrue(c.update_stop_and_go(cc, cs, 102))
 
   def test_no_trigger_when_moving(self):
     c, cc, cs = make_case(standstill=False)
