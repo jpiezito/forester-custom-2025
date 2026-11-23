@@ -8,6 +8,7 @@ on:
       - 'opendbc_repo/opendbc/car/subaru/carstate.py'
       - 'selfdrive/car/car_specific.py'
       - 'tools/test_subaru_quiet_port.py'
+      - 'tools/forester_sng_preflight.py'
       - 'launch_chffrplus.sh'
       - 'system/manager/process_config.py'
       - '.github/workflows/forester-2025-mpurnell-check.yml'
@@ -25,6 +26,7 @@ jobs:
             opendbc_repo/opendbc/car/subaru/carstate.py \
             selfdrive/car/car_specific.py \
             tools/test_subaru_quiet_port.py \
+            tools/forester_sng_preflight.py \
             system/manager/process_config.py
       - name: Run no-dependency Subaru guard and baseline integrity checks
         run: |
