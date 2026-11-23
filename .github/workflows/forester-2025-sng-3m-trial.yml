@@ -1,0 +1,23 @@
+name: Test Forester 3m SNG EyeSight lead fallback (prototype)
+on:
+  push:
+    branches: [forester-2025.002.000-sng-3m-fallback]
+    paths:
+      - 'opendbc_repo/opendbc/sunnypilot/car/subaru/stop_and_go.py'
+      - 'tools/test_subaru_sng_3m_fallback.py'
+      - 'tools/test_subaru_quiet_port.py'
+      - '.github/workflows/forester-2025-sng-3m-trial.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile and test real stop-and-go controller decision logic
+        run: |
+          python3 -m py_compile opendbc_repo/opendbc/sunnypilot/car/subaru/stop_and_go.py tools/test_subaru_sng_3m_fallback.py
+          python3 tools/test_subaru_sng_3m_fallback.py
+      - name: Confirm steering patch unchanged
+        run: |
+          python3 tools/test_subaru_quiet_port.py
