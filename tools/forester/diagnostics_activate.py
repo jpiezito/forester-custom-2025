@@ -14,7 +14,8 @@ HDR = REL.with_name("forester_tpms_status.h")
 UI = Path("selfdrive/ui/ui")
 FILES = (REL, HDR, UI)
 BASE = "c712442df3cb4d61931f39f1eec2ba6e2b9dc039"
-TARGET = "ef69e156c79ae96ab4d7a6b4e3370a0fae2be4b9"
+PREVIOUS = "ef69e156c79ae96ab4d7a6b4e3370a0fae2be4b9"
+TARGET = "da041c48589216e1c3a82d48e3d81a2beb110b98"
 HEADER_HASH = "cf98213d6ee0f0b3410cce36c853239473f66576"
 
 def git_hash(p):
@@ -63,7 +64,7 @@ def activate(stage):
     tree = stage / "source"
     if tree.is_symlink():
         raise RuntimeError("Unexpected source symlink")
-    if git_hash(safe_path(ROOT, REL)) != BASE:
+    if git_hash(safe_path(ROOT, REL)) not in (BASE, PREVIOUS):
         raise RuntimeError("Active source is not the expected baseline.")
     if git_hash(safe_path(tree, REL)) != TARGET or git_hash(safe_path(tree, HDR)) != HEADER_HASH:
         raise RuntimeError("Staged source does not match committed Diagnostics.")
