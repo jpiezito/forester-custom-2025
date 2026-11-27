@@ -107,6 +107,19 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
   auto note = new QLabel(tr("Read-only diagnostics. Battery and sensor fault status require a verified TPMS data source. Unknown does not mean healthy."), diagnostics);
   note->setWordWrap(true);
   diagnostics_layout->addWidget(note);
+  auto cvt_heading = new QLabel(tr("CVT Fluid Temperature"), diagnostics);
+  cvt_heading->setStyleSheet("font-size: 60px; font-weight: 600;");
+  diagnostics_layout->addWidget(cvt_heading);
+  auto cvt_value = new QLabel(tr("-- °F / -- °C"), diagnostics);
+  cvt_value->setStyleSheet("font-size: 70px; font-weight: 600;");
+  diagnostics_layout->addWidget(cvt_value);
+  auto cvt_status = new QLabel(tr("Unavailable — transmission data source not validated"), diagnostics);
+  cvt_status->setWordWrap(true);
+  diagnostics_layout->addWidget(cvt_status);
+  auto cvt_range = new QLabel(tr("Fluid-level inspection range: 95–113 °F (35–45 °C). Engine idling. Follow the factory procedure."), diagnostics);
+  cvt_range->setWordWrap(true);
+  cvt_range->setStyleSheet("font-size: 34px; color: #bdbdbd;");
+  diagnostics_layout->addWidget(cvt_range);
   diagnostics_layout->addStretch();
 
   QList<PanelInfo> panels = {
