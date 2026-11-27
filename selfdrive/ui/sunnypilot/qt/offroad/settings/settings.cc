@@ -6,6 +6,10 @@
  */
 
 #include "selfdrive/ui/sunnypilot/qt/offroad/settings/settings.h"
+#include <QLabel>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QStringList>
 
 #include "selfdrive/ui/sunnypilot/qt/widgets/scrollview.h"
 #include "selfdrive/ui/qt/offroad/firehose.h"
@@ -78,6 +82,28 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
   auto networking = new NetworkingSP(this);
   QObject::connect(uiState()->prime_state, &PrimeState::changed, networking, &NetworkingSP::setPrimeType);
 
+  // Read-only diagnostics scaffold. No CAN transmission or control-path changes.
+  auto diagnostics = new QWidget(this);
+  auto diagnostics_layout = new QVBoxLayout(diagnostics);
+  auto heading = new QLabel(tr("Tire Pressure (TPMS)"), diagnostics);
+  heading->setStyleSheet("font-size: 60px; font-weight: 600;");
+  diagnostics_layout->addWidget(heading);
+  auto status = new QLabel(tr("Waiting for verified vehicle data source"), diagnostics);
+  status->setWordWrap(true);
+  diagnostics_layout->addWidget(status);
+  const QStringList wheels = {tr("Front left"), tr("Front right"), tr("Rear left"), tr("Rear right")};
+  for (const auto &wheel : wheels) {
+    auto line = new QHBoxLayout;
+    line->addWidget(new QLabel(wheel, diagnostics));
+    line->addStretch();
+    line->addWidget(new QLabel(tr("Unavailable"), diagnostics));
+    diagnostics_layout->addLayout(line);
+  }
+  auto note = new QLabel(tr("Read-only diagnostics. No pressure data is available until the Subaru TPMS source is validated."), diagnostics);
+  note->setWordWrap(true);
+  diagnostics_layout->addWidget(note);
+  diagnostics_layout->addStretch();
+
   QList<PanelInfo> panels = {
     PanelInfo("   " + tr("Device"), device, "../../sunnypilot/selfdrive/assets/offroad/icon_home.svg"),
     PanelInfo("   " + tr("Network"), networking, "../assets/icons/network.png"),
@@ -92,6 +118,7 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
     PanelInfo("   " + tr("OSM"), new OsmPanel(this), "../../sunnypilot/selfdrive/assets/offroad/icon_map.png"),
     PanelInfo("   " + tr("Trips"), new TripsPanel(this), "../../sunnypilot/selfdrive/assets/offroad/icon_trips.png"),
     PanelInfo("   " + tr("Vehicle"), new VehiclePanel(this), "../../sunnypilot/selfdrive/assets/offroad/icon_vehicle.png"),
+    PanelInfo("   " + tr("Diagnostics"), diagnostics, "../../sunnypilot/selfdrive/assets/offroad/icon_vehicle.png"),
     PanelInfo("   " + tr("Firehose"), new FirehosePanel(this), "../../sunnypilot/selfdrive/assets/offroad/icon_firehose.svg"),
     PanelInfo("   " + tr("Developer"), new DeveloperPanelSP(this), "../assets/icons/shell.png"),
   };
