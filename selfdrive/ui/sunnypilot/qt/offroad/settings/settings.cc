@@ -10,6 +10,11 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QStringList>
+#include <QTimer>
+#include <QElapsedTimer>
+#include <memory>
+#include <vector>
+#include "cereal/messaging/messaging.h"
 #include "selfdrive/ui/sunnypilot/qt/offroad/settings/forester_tpms_status.h"
 
 #include "selfdrive/ui/sunnypilot/qt/widgets/scrollview.h"
@@ -83,44 +88,114 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
   auto networking = new NetworkingSP(this);
   QObject::connect(uiState()->prime_state, &PrimeState::changed, networking, &NetworkingSP::setPrimeType);
 
-  // Read-only diagnostics scaffold. No CAN transmission or control-path changes.
+  // Read-only diagnostic submenus; independent of driving controls.
   auto diagnostics = new QWidget(this);
   auto diagnostics_layout = new QVBoxLayout(diagnostics);
-  auto heading = new QLabel(tr("Tire Pressure (TPMS)"), diagnostics);
+  auto diagnostic_stack = new QStackedWidget(diagnostics);
+  diagnostics_layout->addWidget(diagnostic_stack);
+  auto menu = new QWidget(diagnostic_stack);
+  auto menu_layout = new QVBoxLayout(menu);
+  diagnostic_stack->addWidget(menu);
+  auto menu_title = new QLabel(tr("Diagnostics"), menu);
+  menu_title->setStyleSheet("font-size: 60px; font-weight: 600;");
+  menu_layout->addWidget(menu_title);
+  auto make_page = [&](const QString &name) {
+    auto page = new QWidget(diagnostic_stack);
+    auto layout = new QVBoxLayout(page);
+    auto back = new QPushButton(tr("‹ Diagnostics"), page);
+    layout->addWidget(back);
+    QObject::connect(back, &QPushButton::clicked, page, [=]() { diagnostic_stack->setCurrentWidget(menu); });
+    diagnostic_stack->addWidget(page);
+    auto button = new QPushButton(name, menu);
+    button->setMinimumHeight(110);
+    button->setStyleSheet("text-align: left; padding: 20px; background: #292929; border-radius: 15px;");
+    menu_layout->addWidget(button);
+    QObject::connect(button, &QPushButton::clicked, menu, [=]() { diagnostic_stack->setCurrentWidget(page); });
+    return page;
+  };
+  auto tpms_page = make_page(tr("1. TPMS"));
+  auto tpms_layout = qobject_cast<QVBoxLayout *>(tpms_page->layout());
+  auto heading = new QLabel(tr("Tire Pressure (TPMS)"), tpms_page);
   heading->setStyleSheet("font-size: 60px; font-weight: 600;");
-  diagnostics_layout->addWidget(heading);
-  auto status = new QLabel(tr("Waiting for verified vehicle data source"), diagnostics);
+  tpms_layout->addWidget(heading);
+  auto status = new QLabel(tr("Waiting for verified vehicle data source"), tpms_page);
   status->setWordWrap(true);
-  diagnostics_layout->addWidget(status);
+  tpms_layout->addWidget(status);
   const QStringList wheels = {tr("Front left"), tr("Front right"), tr("Rear left"), tr("Rear right")};
   for (const auto &wheel : wheels) {
     auto line = new QHBoxLayout;
-    line->addWidget(new QLabel(wheel, diagnostics));
+    line->addWidget(new QLabel(wheel, tpms_page));
     line->addStretch();
-    line->addWidget(new QLabel(tr("-- PSI"), diagnostics));
-    diagnostics_layout->addLayout(line);
-    auto details = new QLabel(tr("Battery: Unknown  |  Sensor: Unknown"), diagnostics);
+    line->addWidget(new QLabel(tr("-- PSI"), tpms_page));
+    tpms_layout->addLayout(line);
+    auto details = new QLabel(tr("Battery: Unknown  |  Sensor: Unknown"), tpms_page);
     details->setStyleSheet("font-size: 34px; color: #bdbdbd;");
     details->setWordWrap(true);
-    diagnostics_layout->addWidget(details);
+    tpms_layout->addWidget(details);
   }
-  auto note = new QLabel(tr("Read-only diagnostics. Battery and sensor fault status require a verified TPMS data source. Unknown does not mean healthy."), diagnostics);
+  auto note = new QLabel(tr("Read-only diagnostics. Battery and sensor fault status require a verified TPMS data source. Unknown does not mean healthy."), tpms_page);
   note->setWordWrap(true);
-  diagnostics_layout->addWidget(note);
-  auto cvt_heading = new QLabel(tr("CVT Fluid Temperature"), diagnostics);
+  tpms_layout->addWidget(note);
+  tpms_layout->addStretch();
+  auto cvt_page = make_page(tr("2. CVT Temperature"));
+  auto cvt_layout = qobject_cast<QVBoxLayout *>(cvt_page->layout());
+  auto cvt_heading = new QLabel(tr("CVT Fluid Temperature"), cvt_page);
   cvt_heading->setStyleSheet("font-size: 60px; font-weight: 600;");
-  diagnostics_layout->addWidget(cvt_heading);
-  auto cvt_value = new QLabel(tr("-- °F / -- °C"), diagnostics);
+  cvt_layout->addWidget(cvt_heading);
+  auto cvt_value = new QLabel(tr("-- °F / -- °C"), cvt_page);
   cvt_value->setStyleSheet("font-size: 70px; font-weight: 600;");
-  diagnostics_layout->addWidget(cvt_value);
-  auto cvt_status = new QLabel(tr("Unavailable — transmission data source not validated"), diagnostics);
+  cvt_layout->addWidget(cvt_value);
+  auto cvt_status = new QLabel(tr("Unavailable — transmission data source not validated"), cvt_page);
   cvt_status->setWordWrap(true);
-  diagnostics_layout->addWidget(cvt_status);
-  auto cvt_range = new QLabel(tr("Fluid-level inspection range: 95–113 °F (35–45 °C). Engine idling. Follow the factory procedure."), diagnostics);
+  cvt_layout->addWidget(cvt_status);
+  auto cvt_range = new QLabel(tr("Fluid-level inspection range: 95–113 °F (35–45 °C). Engine idling. Follow the factory procedure."), cvt_page);
   cvt_range->setWordWrap(true);
   cvt_range->setStyleSheet("font-size: 34px; color: #bdbdbd;");
-  diagnostics_layout->addWidget(cvt_range);
-  diagnostics_layout->addStretch();
+  cvt_layout->addWidget(cvt_range);
+  cvt_layout->addStretch();
+  auto battery_page = make_page(tr("3. Battery Voltage"));
+  auto battery_layout = qobject_cast<QVBoxLayout *>(battery_page->layout());
+  auto battery_heading = new QLabel(tr("Battery Voltage"), battery_page);
+  battery_heading->setStyleSheet("font-size: 60px; font-weight: 600;");
+  battery_layout->addWidget(battery_heading);
+  auto battery_value = new QLabel(tr("-- V"), battery_page);
+  battery_value->setStyleSheet("font-size: 90px; font-weight: 600;");
+  battery_layout->addWidget(battery_value);
+  auto battery_status = new QLabel(tr("Waiting for vehicle power telemetry"), battery_page);
+  battery_status->setWordWrap(true);
+  battery_layout->addWidget(battery_status);
+  auto battery_note = new QLabel(tr("Comma supply voltage, not a direct battery-terminal measurement. Available while the device is awake."), battery_page);
+  battery_note->setWordWrap(true);
+  battery_note->setStyleSheet("font-size: 34px; color: #bdbdbd;");
+  battery_layout->addWidget(battery_note);
+  battery_layout->addStretch();
+  menu_layout->addStretch();
+
+  // Use the existing published power telemetry; never send CAN requests.
+  auto battery_sm = std::make_shared<SubMaster>(std::vector<const char *>{"peripheralState"});
+  auto battery_timer = new QTimer(battery_page);
+  auto last_sample = std::make_shared<QElapsedTimer>();
+  QObject::connect(battery_timer, &QTimer::timeout, battery_page, [=]() {
+    battery_sm->update(0);
+    if (battery_sm->updated("peripheralState")) last_sample->restart();
+    if (!battery_page->isVisible()) return;
+    if (!last_sample->isValid() || last_sample->elapsed() > 5000 ||
+        !battery_sm->allAliveAndValid()) {
+      battery_value->setText(tr("-- V"));
+      battery_status->setText(tr("Power telemetry unavailable or stale"));
+      return;
+    }
+    const auto state = (*battery_sm)["peripheralState"].getPeripheralState();
+    const auto mv = state.getVoltage();
+    if (state.getPandaType() == cereal::PandaState::PandaType::UNKNOWN || mv < 6000 || mv > 20000) {
+      battery_value->setText(tr("-- V"));
+      battery_status->setText(tr("No valid 12V supply reading"));
+      return;
+    }
+    battery_value->setText(QString::number(mv / 1000.0, 'f', 2) + " V");
+    battery_status->setText(tr("Live Comma supply voltage"));
+  });
+  battery_timer->start(1000);
 
   QList<PanelInfo> panels = {
     PanelInfo("   " + tr("Device"), device, "../../sunnypilot/selfdrive/assets/offroad/icon_home.svg"),
