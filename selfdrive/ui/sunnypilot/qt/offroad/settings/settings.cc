@@ -103,6 +103,9 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
     auto page = new QWidget(diagnostic_stack);
     auto layout = new QVBoxLayout(page);
     auto back = new QPushButton(tr("‹ Diagnostics"), page);
+    back->setMinimumHeight(120);
+    back->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    back->setStyleSheet("QPushButton { text-align: left; padding: 12px 24px; background: #292929; border-radius: 15px; } QPushButton:pressed { background: #696868; }");
     layout->addWidget(back);
     QObject::connect(back, &QPushButton::clicked, page, [=]() { diagnostic_stack->setCurrentWidget(menu); });
     diagnostic_stack->addWidget(page);
