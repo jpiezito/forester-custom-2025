@@ -10,6 +10,7 @@
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QStringList>
+#include "selfdrive/ui/sunnypilot/qt/offroad/settings/forester_tpms_status.h"
 
 #include "selfdrive/ui/sunnypilot/qt/widgets/scrollview.h"
 #include "selfdrive/ui/qt/offroad/firehose.h"
@@ -96,10 +97,14 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
     auto line = new QHBoxLayout;
     line->addWidget(new QLabel(wheel, diagnostics));
     line->addStretch();
-    line->addWidget(new QLabel(tr("Unavailable"), diagnostics));
+    line->addWidget(new QLabel(tr("-- PSI"), diagnostics));
     diagnostics_layout->addLayout(line);
+    auto details = new QLabel(tr("Battery: Unknown  |  Sensor: Unknown"), diagnostics);
+    details->setStyleSheet("font-size: 34px; color: #bdbdbd;");
+    details->setWordWrap(true);
+    diagnostics_layout->addWidget(details);
   }
-  auto note = new QLabel(tr("Read-only diagnostics. No pressure data is available until the Subaru TPMS source is validated."), diagnostics);
+  auto note = new QLabel(tr("Read-only diagnostics. Battery and sensor fault status require a verified TPMS data source. Unknown does not mean healthy."), diagnostics);
   note->setWordWrap(true);
   diagnostics_layout->addWidget(note);
   diagnostics_layout->addStretch();
