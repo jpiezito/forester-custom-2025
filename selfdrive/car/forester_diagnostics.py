@@ -3,8 +3,8 @@
 
 Sources:
 https://pelican.clutch.engineering/cars/subaru/forester/parameters
-https://obd2australia.com.au/obd2-pids/
-TPMS coverage includes 2019-21; CVT offset needs vehicle-specific validation.
+https://www.scangauge.com/x-gauge-commands/subaru-forester/
+TPMS coverage includes 2019-21; CVT response needs vehicle-specific validation.
 No CAN transmission, safety changes, or control-loop dependencies here.
 """
 import json
@@ -23,9 +23,10 @@ def decode(definition, data):
     # Wire order FL, FR, RR, RL; UI order FL, FR, RL, RR.
     return {"psi": [data[i] / 5.0 for i in (0, 1, 3, 2)]}
   if definition == CVT and len(data) == 1:
-    # Both offsets are published. Never silently pick one before comparison.
-    return {"raw": data[0], "candidate_c_50": data[0] - 50,
-            "candidate_c_58": data[0] - 58}
+    # ScanGauge: F = raw * 9/5 - 58, equivalent to C = raw - 50.
+    celsius = data[0] - 50
+    return {"raw": data[0], "celsius": celsius,
+            "fahrenheit": celsius * 9 / 5 + 32}
   return None
 
 
