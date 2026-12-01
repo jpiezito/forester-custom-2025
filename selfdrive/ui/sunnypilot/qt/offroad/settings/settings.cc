@@ -12,6 +12,11 @@
 #include <QStringList>
 #include <QTimer>
 #include <QElapsedTimer>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonArray>
+#include <ctime>
 #include <memory>
 #include <vector>
 #include "cereal/messaging/messaging.h"
@@ -103,6 +108,7 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
     auto page = new QWidget(diagnostic_stack);
     auto layout = new QVBoxLayout(page);
     auto back = new QPushButton(tr("‹ Diagnostics"), page);
+    back->setMinimumHeight(110);
     layout->addWidget(back);
     QObject::connect(back, &QPushButton::clicked, page, [=]() { diagnostic_stack->setCurrentWidget(menu); });
     diagnostic_stack->addWidget(page);
@@ -122,11 +128,14 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
   status->setWordWrap(true);
   tpms_layout->addWidget(status);
   const QStringList wheels = {tr("Front left"), tr("Front right"), tr("Rear left"), tr("Rear right")};
+  std::vector<QLabel *> pressure_labels;
   for (const auto &wheel : wheels) {
     auto line = new QHBoxLayout;
     line->addWidget(new QLabel(wheel, tpms_page));
     line->addStretch();
-    line->addWidget(new QLabel(tr("-- PSI"), tpms_page));
+    auto pressure = new QLabel(tr("-- PSI"), tpms_page);
+    pressure_labels.push_back(pressure);
+    line->addWidget(pressure);
     tpms_layout->addLayout(line);
     auto details = new QLabel(tr("Battery: Unknown  |  Sensor: Unknown"), tpms_page);
     details->setStyleSheet("font-size: 34px; color: #bdbdbd;");
@@ -148,7 +157,7 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
   auto cvt_status = new QLabel(tr("Unavailable — transmission data source not validated"), cvt_page);
   cvt_status->setWordWrap(true);
   cvt_layout->addWidget(cvt_status);
-  auto cvt_range = new QLabel(tr("Fluid-level inspection range: 95–113 °F (35–45 °C). Engine idling. Follow the factory procedure."), cvt_page);
+  auto cvt_range = new QLabel(tr("Experimental: compare against a Subaru-capable scanner before using for fluid service."), cvt_page);
   cvt_range->setWordWrap(true);
   cvt_range->setStyleSheet("font-size: 34px; color: #bdbdbd;");
   cvt_layout->addWidget(cvt_range);
@@ -170,6 +179,50 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
   battery_layout->addWidget(battery_note);
   battery_layout->addStretch();
   menu_layout->addStretch();
+
+  // Display only decoded, fresh diagnostic samples from the receive-only backend.
+  auto diag_timer = new QTimer(diagnostics);
+  QObject::connect(diag_timer, &QTimer::timeout, diagnostics, [=]() {
+    if (!tpms_page->isVisible() && !cvt_page->isVisible()) return;
+    QJsonObject samples;
+    QFile file("/tmp/forester_diagnostics_live.json");
+    if (file.open(QIODevice::ReadOnly) && file.size() <= 4096) {
+      samples = QJsonDocument::fromJson(file.readAll()).object();
+    }
+    struct timespec now_ts = {};
+    const bool clock_ok = clock_gettime(CLOCK_MONOTONIC, &now_ts) == 0;
+    const double now = now_ts.tv_sec + now_ts.tv_nsec / 1e9;
+    const auto fresh = [&](const QJsonObject &sample, double limit) {
+      if (!clock_ok || !sample.value("sample_monotonic").isDouble()) return false;
+      const double age = now - sample.value("sample_monotonic").toDouble();
+      return age >= 0 && age <= limit;
+    };
+    const auto tp = samples.value("tpms").toObject();
+    const auto pressures = tp.value("psi").toArray();
+    bool tp_valid = fresh(tp, 45) && tp.value("source").toString() == "753/1022" && pressures.size() == 4;
+    for (int i = 0; i < 4 && tp_valid; ++i) {
+      const double psi = pressures.at(i).toDouble(-1);
+      tp_valid = pressures.at(i).isDouble() && psi >= 0 && psi <= 51;
+    }
+    for (int i = 0; i < 4; ++i) {
+      pressure_labels.at(i)->setText(tp_valid ? QString::number(pressures.at(i).toDouble(), 'f', 1) + " PSI" : tr("-- PSI"));
+    }
+    status->setText(tp_valid ? tr("Received TPMS response — experimental wheel mapping") :
+                    tr("No fresh TPMS diagnostic response on visible CAN"));
+    const auto cv = samples.value("cvt").toObject();
+    const int raw = cv.value("raw").toInt(-1);
+    if (fresh(cv, 5) && cv.value("source").toString() == "7E1/1017" && raw >= 0 && raw <= 255) {
+      const double c50 = raw - 50;
+      const double c58 = raw - 58;
+      cvt_value->setText(QString("%1 / %2 °C").arg(c50, 0, 'f', 0).arg(c58, 0, 'f', 0) +
+                         QString("\n%1 / %2 °F").arg(c50 * 1.8 + 32, 0, 'f', 1).arg(c58 * 1.8 + 32, 0, 'f', 1));
+      cvt_status->setText(tr("Two candidate offsets; reference scanner validation required"));
+    } else {
+      cvt_value->setText(tr("-- °F / -- °C"));
+      cvt_status->setText(tr("No fresh CVT diagnostic response on visible CAN"));
+    }
+  });
+  diag_timer->start(1000);
 
   // Use the existing published power telemetry; never send CAN requests.
   auto battery_sm = std::make_shared<SubMaster>(std::vector<const char *>{"peripheralState"});
