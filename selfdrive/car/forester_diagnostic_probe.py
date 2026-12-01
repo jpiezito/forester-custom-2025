@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from openpilot.selfdrive.car.forester_diagnostics import (
-  TPMS, CVT, DEFINITIONS, read_query, record,
+  TPMS, CVT, DEFINITIONS, read_query, record, publish,
 )
 
 
@@ -98,25 +98,34 @@ def main():
       query = query_adapter(panda, 1, IsoTpParallelQuery, CanData, guard)
       end = time.monotonic() + args.seconds
       next_tpms = 0.0
+      state = {}
+      publish(state)
       while time.monotonic() < end:
-        state = {}
         if time.monotonic() >= next_tpms:
           result = read_query(query, TPMS)
           if result is not None:
+            state.pop("tpms_error", None)
             record(state, result, time.monotonic())
           else:
+            state.pop("tpms", None)
             state["tpms_error"] = "No valid response"
           next_tpms = time.monotonic() + 15.0
         result = read_query(query, CVT)
         if result is not None:
+          state.pop("cvt_error", None)
           record(state, result, time.monotonic())
         else:
+          state.pop("cvt", None)
           state["cvt_error"] = "No valid response"
+        publish(state)
         print(json.dumps(state), flush=True)
         time.sleep(1.0)
     finally:
       # Leave transmit-disabled mode; normal startup configures its own mode.
-      panda.set_safety_mode(modes.noOutput)
+      try:
+        panda.set_safety_mode(modes.noOutput)
+      finally:
+        publish({})
 
 
 if __name__ == "__main__":
