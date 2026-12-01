@@ -212,11 +212,9 @@ SettingsWindowSP::SettingsWindowSP(QWidget *parent) : SettingsWindow(parent) {
     const auto cv = samples.value("cvt").toObject();
     const int raw = cv.value("raw").toInt(-1);
     if (fresh(cv, 5) && cv.value("source").toString() == "7E1/1017" && raw >= 0 && raw <= 255) {
-      const double c50 = raw - 50;
-      const double c58 = raw - 58;
-      cvt_value->setText(QString("%1 / %2 °C").arg(c50, 0, 'f', 0).arg(c58, 0, 'f', 0) +
-                         QString("\n%1 / %2 °F").arg(c50 * 1.8 + 32, 0, 'f', 1).arg(c58 * 1.8 + 32, 0, 'f', 1));
-      cvt_status->setText(tr("Two candidate offsets; reference scanner validation required"));
+      const double celsius = raw - 50;
+      cvt_value->setText(QString("%1 °F / %2 °C").arg(celsius * 1.8 + 32, 0, 'f', 1).arg(celsius, 0, 'f', 0));
+      cvt_status->setText(tr("Received CVT response — compare with reference scanner"));
     } else {
       cvt_value->setText(tr("-- °F / -- °C"));
       cvt_status->setText(tr("No fresh CVT diagnostic response on visible CAN"));
