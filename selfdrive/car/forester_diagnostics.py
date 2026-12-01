@@ -100,5 +100,9 @@ def passive_main():
       next_publish = now + 1.0
 
 
-if __name__ == "__main__":
+def main():
   passive_main()
+
+
+if __name__ == "__main__":
+  main()
