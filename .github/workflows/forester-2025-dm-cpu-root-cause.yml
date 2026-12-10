@@ -13,12 +13,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        noopt: [0, 1]
+        include:
+          - label: clang-stock
+            device: CPU
+            hacks: 1
+          - label: clang-standard
+            device: CPU
+            hacks: 0
+          - label: llvm-stock
+            device: "CPU:LLVM"
+            hacks: 1
+          - label: llvm-standard
+            device: "CPU:LLVM"
+            hacks: 0
     env:
-      DEV: CPU
+      DEV: ${{ matrix.device }}
       CC: clang-19
-      OPENPILOT_HACKS: 1
-      NOOPT: ${{ matrix.noopt }}
+      OPENPILOT_HACKS: ${{ matrix.hacks }}
+      NOOPT: 0
       PYTHONPATH: ${{ github.workspace }}/tinygrad_repo:${{ github.workspace }}
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +39,7 @@ jobs:
           persist-credentials: false
       - name: Prepare offline reference tools
         run: |
-          python3 -m pip install --disable-pip-version-check 'numpy>=2,<3' 'onnxruntime>=1.20,<2'
+          python3 -m pip install --disable-pip-version-check 'numpy>=2,<3' 'onnxruntime>=1.20,<2' 'onnx>=1.17,<2'
           if ! command -v clang-19 >/dev/null; then
             sudo apt-get update -qq
             sudo apt-get install -y --no-install-recommends clang-19
@@ -38,12 +50,31 @@ jobs:
           import hashlib, json, os
           from pathlib import Path
           import numpy as np
+          import onnx
           import onnxruntime as ort
           from tinygrad.nn.onnx import OnnxRunner
           path = Path("integration/2025dm/models/dmonitoring_model.onnx")
           digest = hashlib.sha256(path.read_bytes()).hexdigest()
           assert digest == "50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb"
           reference = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+          # Add intermediate graph outputs in memory only; original weights and
+          # source file stay untouched. Disable ORT graph rewrites for this probe.
+          inferred = onnx.shape_inference.infer_shapes(onnx.load(path))
+          info = {v.name: v for v in inferred.graph.value_info
+                  if v.type.HasField("tensor_type")}
+          candidates = [(i, n.op_type, name) for i, n in enumerate(inferred.graph.node)
+                        for name in n.output if name in info
+                        and info[name].type.tensor_type.elem_type in (1, 10)]
+          stride = max(1, len(candidates) // 16)
+          selected = candidates[::stride]
+          if candidates and selected[-1] != candidates[-1]:
+            selected.append(candidates[-1])
+          for _, _, name in selected:
+            inferred.graph.output.append(info[name])
+          opts = ort.SessionOptions()
+          opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+          intermediate_reference = ort.InferenceSession(inferred.SerializeToString(), sess_options=opts,
+                                                       providers=["CPUExecutionProvider"])
           runner = OnnxRunner(path)
           rng = np.random.default_rng(2025)
           cases = [
@@ -64,9 +95,26 @@ jobs:
             row = {"case": label, "max_abs_error": float(delta.max()),
                    "mean_abs_error": float(delta.mean()), "mismatches": int(mismatch.sum()),
                    "first_84_mismatches": int(mismatch.ravel()[:84].sum())}
+            if label == "dark":
+              names = [name for _, _, name in selected]
+              values = intermediate_reference.run(names, inputs) if names else []
+              checkpoints = []
+              for (index, op, name), value in zip(selected, values):
+                observed = runner.graph_values[name].numpy().astype(np.float32)
+                expected_layer = np.asarray(value, dtype=np.float32)
+                if observed.shape != expected_layer.shape:
+                  checkpoints.append({"node": index, "op": op, "shape_mismatch": True})
+                  continue
+                diff = np.abs(observed - expected_layer)
+                checkpoints.append({"node": index, "op": op, "name": name,
+                                    "max_abs_error": float(diff.max()) if diff.size else 0.0,
+                                    "mean_abs_error": float(diff.mean()) if diff.size else 0.0,
+                                    "mismatches": int((~np.isclose(observed, expected_layer,
+                                                                     atol=0.01, rtol=0.001)).sum())})
+              row["intermediate_checkpoints"] = checkpoints
             rows.append(row)
             print(row, flush=True)
-          report = {"source_sha256": digest, "backend": "CPU", "noopt": int(os.environ["NOOPT"]),
+          report = {"source_sha256": digest, "backend": os.environ["DEV"], "openpilot_hacks": int(os.environ["OPENPILOT_HACKS"]),
                     "jit": False, "synthetic_only": True, "qcom_validated": False,
                     "camera_validated": False, "cases": rows,
                     "parity_passed": all(r["mismatches"] == 0 for r in rows)}
@@ -77,7 +125,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: CPU-root-cause-noopt-${{ matrix.noopt }}
+          name: CPU-root-cause-${{ matrix.label }}
           path: CPU-ROOT-CAUSE.json
           if-no-files-found: warn
           retention-days: 30
