@@ -22,7 +22,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release download forester-tizi-agnos19.9-prebuilt-candidate-v1 --repo "$GITHUB_REPOSITORY" --pattern 'forester-tizi-agnos19.9-prebuilt-candidate.tar.gz' --dir "$RUNNER_TEMP"
-          python tools/forester/package_staging/offline_install.py "$RUNNER_TEMP/native" --archive "$RUNNER_TEMP/forester-tizi-agnos19.9-prebuilt-candidate.tar.gz"
+          python tools/forester/package_staging/stage_candidate.py "$RUNNER_TEMP/forester-tizi-agnos19.9-prebuilt-candidate.tar.gz" "$RUNNER_TEMP/native"
       - name: Overlay original 2025 source and remove legacy package DM runtime
         run: |
           python - <<'PY'
@@ -49,9 +49,14 @@ jobs:
               (dest / name).write_text(guard)
           model = dest / 'integration/2025dm/models/dmonitoring_model.onnx'
           assert hashlib.sha256(model.read_bytes()).hexdigest() == '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb'
-          assert (dest / 'openpilot/system/camerad/camerad').is_file()
+          for rel in ['openpilot/system/camerad/camerad','openpilot/common/libparams_c.so','msgq_repo/msgq/ipc_pyx.so']:
+              header = (dest / rel).open('rb').read(20)
+              assert header[:6] == b'\x7fELF\x02\x01' and int.from_bytes(header[18:20], 'little') == 183, rel
           assert list((dest / 'openpilot/selfdrive/modeld/models').glob('dm_warp_*_tinygrad.pkl'))
           assert (dest / 'tinygrad_repo/tinygrad/nn/onnx.py').is_file()
+          for rel, expected in [('forester_models/driving_space_lab_2_july_26_2025_tinygrad.pkl','385faef1e43537bb39fc7d880ebd469747841968b280e3cbb1a728edf64e624e'), ('forester_models/driving_space_lab_3_august_08_2025_tinygrad.pkl','19fb4cb7238bb98c5262c71f62b968cac34b4bc7632c4502d027ecf6511b3711')]:
+              with (dest / rel).open('rb') as f:
+                  assert hashlib.file_digest(f, 'sha256').hexdigest() == expected, rel
           (dest / 'FORESTER-NATIVE-VALIDATION.json').write_text(json.dumps({
               'device':'tizi', 'agnos':'19.9', 'mode':'native camera validation only',
               'original_2025_model':True, 'stock_2026_dm_included':False,
