@@ -2,7 +2,7 @@ name: Verify original 2025 neural results through 2026 driverStateV2
 
 on:
   push:
-    branches: [forester-2026-agnos19-working]
+    branches: [forester-2026-agnos19-working, forester-2026-agnos19-dm2025-rebuild]
     paths:
       - 'openpilot/selfdrive/modeld/forester_2025_output.py'
       - 'openpilot/selfdrive/modeld/forester_2025_wire.py'
@@ -24,7 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: forester-2026-agnos19-working
+          ref: ${{ github.sha }}
           lfs: false
           submodules: false
           persist-credentials: false
