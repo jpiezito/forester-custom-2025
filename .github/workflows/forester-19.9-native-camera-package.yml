@@ -36,7 +36,9 @@ jobs:
                       'openpilot/selfdrive/monitoring/forester_2025_policy.py',
                       'openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py',
                       'integration/2025dm/models/dmonitoring_model.onnx']:
-              shutil.copy2(source / rel, dest / rel)
+              target = dest / rel
+              target.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copy2(source / rel, target)
           for rel in ['openpilot/selfdrive/modeld/dmonitoringmodeld.py',
                       'openpilot/selfdrive/monitoring/dmonitoringd.py',
                       'openpilot/selfdrive/monitoring/policy.py',
@@ -63,6 +65,7 @@ jobs:
               'vehicle_control_allowed':False, 'camera_validated':False,
               'qcom_validated':False, 'source_commit':os.environ['GITHUB_SHA']
           }, indent=2)+'\n')
+          (dest / 'FORESTER-BUILD-MANIFEST.json').unlink(missing_ok=True)
           (dest / 'FORESTER-PREBUILT-STATUS.txt').write_text(
               'Full native dependency tree for original 2025 DM validation only.\n'
               'Not a bootable driving build. No 2026 DM fallback.\n')
