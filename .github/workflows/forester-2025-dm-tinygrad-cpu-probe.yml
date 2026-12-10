@@ -2,7 +2,7 @@ name: Probe original 2025 DM with our own tinygrad compiler (CPU only)
 
 on:
   push:
-    branches: [forester-2026-agnos19-working]
+    branches: [forester-2026-agnos19-working, forester-2026-agnos19-dm2025-rebuild]
     paths:
       - '.github/workflows/forester-2025-dm-tinygrad-cpu-probe.yml'
       - 'tools/forester/compile_2025_dm_tizi.sh'
@@ -21,7 +21,7 @@ jobs:
       - name: Checkout self-contained pinned original 2025 model and tinygrad
         uses: actions/checkout@v4
         with:
-          ref: forester-2026-agnos19-working
+          ref: ${{ github.sha }}
           lfs: false
           submodules: false
           persist-credentials: false
