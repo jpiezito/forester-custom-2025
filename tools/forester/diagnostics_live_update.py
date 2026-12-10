@@ -6,6 +6,7 @@ addition is the receive-only observer. The separate diagnostic probe is
 installed but never run here. No flash, Git checkout, or automatic reboot.
 """
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -36,7 +37,8 @@ BASELINES = {
     SETTINGS: {"c712442df3cb4d61931f39f1eec2ba6e2b9dc039",
                "ef69e156c79ae96ab4d7a6b4e3370a0fae2be4b9",
                "da041c48589216e1c3a82d48e3d81a2beb110b98"},
-    MANAGER: {"b04b8aad7313962f7deda4fa3e7fe660dd23c48b"},
+    MANAGER: {"b04b8aad7313962f7deda4fa3e7fe660dd23c48b",
+              "ed9b888ed11f3b42db4ad033e79cfbae7e45726e"},
     HEADER: {None, PAYLOAD[HEADER]},
     BACKEND: {None}, PROBE: {None}, TEST: {None},
 }
@@ -88,6 +90,49 @@ def check_baseline():
         actual = blob_hash(p.read_bytes()) if p.is_file() else None
         if actual not in allowed | {PAYLOAD[rel]}:
             raise RuntimeError("Unrecognized installed source: %s (%s)" % (rel, actual))
+
+
+MANAGER_ENTRY = b'  PythonProcess("forester_diagnostics", "selfdrive.car.forester_diagnostics", always_run, enabled=not PC),'
+MANAGER_ANCHOR = b'  PythonProcess("pandad", "selfdrive.pandad.pandad", always_run),'
+
+
+def patch_local_manager(original):
+    """Preserve all local bytes except the single receive-only process entry."""
+    source = original.decode("utf-8")
+    before = ast.parse(source)
+    anchor = MANAGER_ANCHOR.decode()
+    entry = MANAGER_ENTRY.decode()
+    if source.count(anchor) != 1:
+        raise RuntimeError("Expected exactly one normal pandad registration")
+    if "forester_diagnostics" in source:
+        raise RuntimeError("Diagnostics process already present or conflicting")
+    separator = "\r\n" if "\r\n" in source else "\n"
+    if source.count(anchor + separator) != 1:
+        raise RuntimeError("Unexpected manager registration format")
+    candidate = source.replace(anchor + separator, anchor + separator + entry + separator, 1)
+    after = ast.parse(candidate)
+    additions = 0
+    for node in after.body:
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.List):
+            continue
+        if not any(isinstance(t, ast.Name) and t.id == "procs" for t in node.targets):
+            continue
+        expected = ast.parse(entry.strip().rstrip(",")).body[0].value
+        matches = [i for i, e in enumerate(node.value.elts)
+                   if ast.dump(e, include_attributes=False) == ast.dump(expected, include_attributes=False)]
+        for index in reversed(matches):
+            if index == 0:
+                raise RuntimeError("Unexpected diagnostics process placement")
+            prev = ast.parse(anchor.strip().rstrip(",")).body[0].value
+            if ast.dump(node.value.elts[index - 1], include_attributes=False) != ast.dump(prev, include_attributes=False):
+                raise RuntimeError("Unexpected diagnostics process placement")
+            del node.value.elts[index]
+            additions += 1
+    if additions != 1 or ast.dump(before, include_attributes=False) != ast.dump(after, include_attributes=False):
+        raise RuntimeError("Process manager patch changed more than the diagnostics entry")
+    if candidate.replace(entry + separator, "", 1) != source:
+        raise RuntimeError("Process manager byte preservation failed")
+    return candidate.encode("utf-8")
 
 
 def get_payload(repo, ref):
@@ -148,6 +193,17 @@ def install(repo, ref):
     parked()
     check_baseline()
     payload = get_payload(repo, ref)
+    manager_original = safe(ROOT, MANAGER).read_bytes()
+    manager_original_hash = blob_hash(manager_original)
+    if manager_original_hash == PAYLOAD[MANAGER]:
+        payload[MANAGER] = manager_original
+    else:
+        # The GitHub manager payload was independently hash-verified above.
+        # Derive the installed version from the exact local baseline instead.
+        payload[MANAGER] = patch_local_manager(manager_original)
+    expected_installed = {rel: blob_hash(value) for rel, value in payload.items()}
+    print("LOCAL_MANAGER_PRESERVED:", manager_original_hash, flush=True)
+    print("MANAGER_CANDIDATE:", expected_installed[MANAGER], flush=True)
     scons = shutil.which("scons")
     if not scons:
         raise RuntimeError("SCons is unavailable")
@@ -197,13 +253,15 @@ def install(repo, ref):
         print("DIAGNOSTICS_BUILD_OK", flush=True)
         parked()
         check_baseline()
+        if safe(ROOT, MANAGER).read_bytes() != manager_original:
+            raise RuntimeError("Active manager changed during staging")
         backup = backup_files()
         print("BACKUP:", backup, flush=True)
         try:
             parked()
             for rel in FILES:
                 atomic_copy(safe(tree, rel), safe(ROOT, rel))
-            for rel, expected in PAYLOAD.items():
+            for rel, expected in expected_installed.items():
                 if blob_hash(safe(ROOT, rel).read_bytes()) != expected:
                     raise RuntimeError("Installed file hash mismatch: " + str(rel))
             if sha256(safe(ROOT, UI)) != sha256(candidate):
