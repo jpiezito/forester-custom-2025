@@ -2,7 +2,7 @@ name: TIZI AGNOS 19.9 - verify legacy DM adapter and Subaru source
 
 on:
   push:
-    branches: [forester-2026-agnos19-working]
+    branches: [forester-2026-agnos19-working, forester-2026-agnos19-dm2025-rebuild]
     paths:
       - 'integration/**'
       - 'openpilot/selfdrive/modeld/forester_2025_*.py'
@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: forester-2026-agnos19-working
+          ref: ${{ github.sha }}
           lfs: false
           submodules: false
           persist-credentials: false
