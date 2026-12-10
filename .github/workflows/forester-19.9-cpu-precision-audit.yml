@@ -67,6 +67,8 @@ jobs:
             ("dark_gradient_calib", cases[0][1], cases[2][2]),
             ("noise_gradient_calib", cases[3][1], cases[2][2]),
           ])
+          # Exploratory comparison only; never used for release acceptance.
+          exploratory_atol, exploratory_rtol = .04, .001
           rows = []
           print("Reference input/output specs:", [(i.name, i.shape, i.type) for i in ref.get_inputs()], [(o.name, o.shape, o.type) for o in ref.get_outputs()], flush=True)
           for name, image, calib in cases:
@@ -77,11 +79,15 @@ jobs:
             assert np.isfinite(actual).all() and np.isfinite(expected).all()
             diff = np.abs(actual - expected)
             mismatches = ~np.isclose(actual, expected, atol=.01, rtol=.001)
+            exploratory_mismatches = ~np.isclose(actual, expected, atol=exploratory_atol, rtol=exploratory_rtol)
             repeat = old(inputs)["outputs"].numpy().astype(np.float32)
             assert repeat.shape == actual.shape and np.isfinite(repeat).all()
             row = {"case": name, "max_abs_error": float(diff.max()),
                    "mean_abs_error": float(diff.mean()), "mismatches": int(mismatches.sum()),
                    "mismatch_indices": np.flatnonzero(mismatches).tolist(),
+                   "exploratory_mismatches": int(exploratory_mismatches.sum()),
+                   "exploratory_mismatch_indices": np.flatnonzero(exploratory_mismatches).tolist(),
+                   "exploratory_passed": not bool(exploratory_mismatches.any()),
                    "worst_outputs": [{"index": int(i), "original_engine": float(actual.ravel()[i]),
                                       "independent_reference": float(expected.ravel()[i])}
                                      for i in np.argsort(diff.ravel())[-10:][::-1]],
@@ -104,7 +110,10 @@ jobs:
           report = {"original_source_commit": "a4aedb4a767ccf438dbc3ea5fa633823e7fb38af",
                     "model_sha256": digest, "synthetic_cpu_only": True,
                     "deployable": False, "camera_validated": False, "qcom_validated": False,
+                    "exploratory_only": {"atol": exploratory_atol, "rtol": exploratory_rtol,
+                                         "passed": all(r["exploratory_passed"] for r in rows)},
                     "cases": rows, "reference_gate_passed": all(r["mismatches"]==0 for r in rows)}
+          print("Exploratory tolerance result (not release acceptance):", report["exploratory_only"], flush=True)
           Path("CPU-PRECISION-AUDIT.json").write_text(json.dumps(report,indent=2)+"\n")
           if not all(r["repeat_exact_match"] for r in rows):
             raise SystemExit("Original engine produced nonrepeatable synthetic results")
