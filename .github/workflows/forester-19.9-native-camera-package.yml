@@ -1,0 +1,77 @@
+name: Forester AGNOS 19.9 full native camera validation package
+on:
+  push:
+    branches: [forester-19.9-offline-validation]
+    paths: ['.github/workflows/forester-19.9-native-camera-package.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retrieve pinned full native prebuilt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download forester-tizi-agnos19.9-prebuilt-candidate-v1 --repo "$GITHUB_REPOSITORY" --pattern 'forester-tizi-agnos19.9-prebuilt-candidate.tar.gz' --dir "$RUNNER_TEMP"
+          python tools/forester/package_staging/offline_install.py "$RUNNER_TEMP/native" --archive "$RUNNER_TEMP/forester-tizi-agnos19.9-prebuilt-candidate.tar.gz"
+      - name: Overlay original 2025 source and remove legacy package DM runtime
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import os, shutil, hashlib, json
+          source = Path.cwd()
+          dest = Path(os.environ['RUNNER_TEMP']) / 'native'
+          for rel in ['openpilot/selfdrive/modeld/forester_2025_output.py',
+                      'openpilot/selfdrive/modeld/forester_2025_wire.py',
+                      'openpilot/selfdrive/modeld/forester_2025_tizi_runtime.py',
+                      'openpilot/selfdrive/monitoring/forester_2025_policy.py',
+                      'openpilot/selfdrive/monitoring/forester_2025_schema_adapter.py',
+                      'integration/2025dm/models/dmonitoring_model.onnx']:
+              shutil.copy2(source / rel, dest / rel)
+          for rel in ['openpilot/selfdrive/modeld/dmonitoringmodeld.py',
+                      'openpilot/selfdrive/monitoring/dmonitoringd.py',
+                      'openpilot/selfdrive/monitoring/policy.py',
+                      'openpilot/selfdrive/modeld/models/dmonitoring_model_tinygrad.pkl']:
+              (dest / rel).unlink(missing_ok=True)
+          # Keep the native runtime libraries and camera services, but never install
+          # this research package as a bootable or vehicle-controlling application.
+          guard = '#!/usr/bin/env bash\nprintf "%s\\n" "Camera-validation archive only; vehicle control unavailable." >&2\nexit 1\n'
+          for name in ['launch_chffrplus.sh', 'launch_openpilot.sh']:
+              (dest / name).write_text(guard)
+          model = dest / 'integration/2025dm/models/dmonitoring_model.onnx'
+          assert hashlib.sha256(model.read_bytes()).hexdigest() == '50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb'
+          assert (dest / 'openpilot/system/camerad/camerad').is_file()
+          assert list((dest / 'openpilot/selfdrive/modeld/models').glob('dm_warp_*_tinygrad.pkl'))
+          assert (dest / 'tinygrad_repo/tinygrad/nn/onnx.py').is_file()
+          (dest / 'FORESTER-NATIVE-VALIDATION.json').write_text(json.dumps({
+              'device':'tizi', 'agnos':'19.9', 'mode':'native camera validation only',
+              'original_2025_model':True, 'stock_2026_dm_included':False,
+              'vehicle_control_allowed':False, 'camera_validated':False,
+              'qcom_validated':False, 'source_commit':os.environ['GITHUB_SHA']
+          }, indent=2)+'\n')
+          (dest / 'FORESTER-PREBUILT-STATUS.txt').write_text(
+              'Full native dependency tree for original 2025 DM validation only.\n'
+              'Not a bootable driving build. No 2026 DM fallback.\n')
+          PY
+      - name: Package full native validation tree
+        run: |
+          cd "$RUNNER_TEMP"
+          tar -czf forester-19.9-native-2025dm-validation.tar.gz -C native .
+          sha256sum forester-19.9-native-2025dm-validation.tar.gz > forester-19.9-native-2025dm-validation.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forester-19.9-native-2025dm-validation
+          path: |
+            ${{ runner.temp }}/forester-19.9-native-2025dm-validation.tar.gz
+            ${{ runner.temp }}/forester-19.9-native-2025dm-validation.tar.gz.sha256
+          compression-level: 0
+          if-no-files-found: error
