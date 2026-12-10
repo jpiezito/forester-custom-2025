@@ -1,0 +1,58 @@
+name: Read-only upstream 2025.002.000 installation audit
+on:
+  push:
+    branches: [audit-upstream-2025-installer]
+    paths: ['.github/workflows/audit-upstream-2025-installer.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Inspect historical installer without running it
+        shell: bash
+        run: |
+          set -u
+          url=https://installer.comma.ai/sunnypilot/v2025.002.000
+          if curl -fLsS --max-time 40 -D "$RUNNER_TEMP/installer.headers" "$url" -o "$RUNNER_TEMP/installer.bin"; then
+            file "$RUNNER_TEMP/installer.bin"
+            sha256sum "$RUNNER_TEMP/installer.bin"
+            strings "$RUNNER_TEMP/installer.bin" | grep -Ei 'github.com/(commaai|sunnypilot)/|v2025\.002\.000|release-tizi' | head -30 || true
+          else
+            echo "::warning::Historical installer retrieval failed"
+          fi
+      - name: Fetch exact public upstream tag without LFS smudge
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 GIT_LFS_SKIP_SMUDGE=1
+          git clone --depth 1 --branch v2025.002.000 https://github.com/sunnypilot/sunnypilot.git "$RUNNER_TEMP/upstream"
+          cd "$RUNNER_TEMP/upstream"
+          git rev-parse HEAD
+          grep 'AGNOS_VERSION="13.1"' launch_env.sh
+          cat .lfsconfig
+          git lfs version
+          git lfs ls-files -l > "$RUNNER_TEMP/lfs-inventory.txt"
+          wc -l "$RUNNER_TEMP/lfs-inventory.txt"
+      - name: Fetch all LFS objects for exact historical tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0
+          cd "$RUNNER_TEMP/upstream"
+          git lfs fetch origin v2025.002.000 2>&1 | tee "$RUNNER_TEMP/lfs-fetch.log"
+          git lfs fsck --objects HEAD
+          echo "PASS: all historical tag LFS objects downloaded and checked."
+      - name: Archive audit logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-2025-installer-audit
+          path: |
+            ${{ runner.temp }}/installer.headers
+            ${{ runner.temp }}/lfs-inventory.txt
+            ${{ runner.temp }}/lfs-fetch.log
+          if-no-files-found: warn
+          retention-days: 14
