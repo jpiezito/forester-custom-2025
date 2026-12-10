@@ -49,20 +49,21 @@ class HistoricalPolicyPortTests(unittest.TestCase):
     assert_same_method(self, old, PORTED, "_update_states")
 
   def test_original_2025_run_step_kept_with_isolated_red_streak_counter(self):
-    # The only additional statement counts continuous red-alert ticks for
-    # 2026's deceleration field; cumulative 2025 lockout math is unchanged.
+    # Check the entire original policy followed by exactly the two
+    # compatibility statements, including the continuous-alert reset.
     original = find_class_method(ORIGINAL.replace(
       "sm['liveCalibration'].rpyCalib", "sm['extrinsicsCalibration'].rpyCalib"), "run_step")
     port = find_class_method(PORTED, "run_step")
+    suffix = ast.parse(
+      'red = {"driverDistracted", "driverUnresponsive"}\n'
+      'self.forester_red_streak_frames = (\n'
+      '  self.forester_red_streak_frames + 1 if self.current_events.names & red else 0\n'
+      ')\n'
+    ).body
     self.assertEqual(
-      [ast.dump(n, include_attributes=False) for n in original.body],
-      [ast.dump(n, include_attributes=False) for n in port.body[:-1]],
+      [ast.dump(n, include_attributes=False) for n in original.body + suffix],
+      [ast.dump(n, include_attributes=False) for n in port.body],
     )
-    added = ast.dump(port.body[-1], include_attributes=False)
-    self.assertIn("forester_red_streak_frames", added)
-    self.assertIn("current_events", added)
-    self.assertIn("driverDistracted", added)
-    self.assertIn("driverUnresponsive", added)
 
   def test_no_duplicate_2026_policy_or_unsafe_disabling(self):
     self.assertIn("class DriverMonitoring:", PORTED)
