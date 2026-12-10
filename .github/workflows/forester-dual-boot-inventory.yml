@@ -1,0 +1,32 @@
+name: Forester dual-slot inventory prototype
+on:
+  push:
+    branches: [forester-dual-boot-inventory]
+    paths:
+      - 'tools/forester/boot_inventory/**'
+      - '.github/workflows/forester-dual-boot-inventory.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Unit tests
+        run: python -m unittest discover -s tools/forester/boot_inventory -v
+      - name: Produce preview and standalone diagnostic bundle
+        run: |
+          mkdir -p "$RUNNER_TEMP/forester-boot-inventory"
+          cp tools/forester/boot_inventory/*.py tools/forester/boot_inventory/README.md "$RUNNER_TEMP/forester-boot-inventory/"
+          python tools/forester/boot_inventory/boot_inventory.py --html > "$RUNNER_TEMP/forester-boot-inventory/screen-preview.html"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: forester-boot-inventory-prototype
+          path: ${{ runner.temp }}/forester-boot-inventory/
