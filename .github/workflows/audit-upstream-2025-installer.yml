@@ -19,10 +19,28 @@ jobs:
           if curl -fLsS --max-time 40 -D "$RUNNER_TEMP/installer.headers" "$url" -o "$RUNNER_TEMP/installer.bin"; then
             file "$RUNNER_TEMP/installer.bin"
             sha256sum "$RUNNER_TEMP/installer.bin"
+            wc -c "$RUNNER_TEMP/installer.bin"
+            if file -b "$RUNNER_TEMP/installer.bin" | grep -qi text; then head -c 1000 "$RUNNER_TEMP/installer.bin"; echo; fi
+            grep -Ei "^HTTP/|^content-type:|^location:" "$RUNNER_TEMP/installer.headers" || true
             strings "$RUNNER_TEMP/installer.bin" | grep -Ei 'github.com/(commaai|sunnypilot)/|v2025\.002\.000|release-tizi' | head -30 || true
           else
             echo "::warning::Historical installer retrieval failed"
           fi
+      - name: Compare public installer endpoint and historical Git refs
+        shell: bash
+        run: |
+          set -u
+          for url in https://installer.comma.ai/sunnypilot/release-tizi https://installer.comma.ai/commaai/release-tizi https://installer.comma.ai/sunnypilot/does-not-exist-audit; do
+            echo "::group::$url"
+            curl -LsS --max-time 30 -D "$RUNNER_TEMP/control.headers" "$url" -o "$RUNNER_TEMP/control.bin" || continue
+            file "$RUNNER_TEMP/control.bin"
+            wc -c "$RUNNER_TEMP/control.bin"
+            grep -Ei "^HTTP/|^content-type:|^location:" "$RUNNER_TEMP/control.headers" || true
+            if file -b "$RUNNER_TEMP/control.bin" | grep -qi text; then head -c 1000 "$RUNNER_TEMP/control.bin"; echo; fi
+            echo "::endgroup::"
+          done
+          git ls-remote https://github.com/sunnypilot/sunnypilot.git refs/heads/v2025.002.000 refs/tags/v2025.002.000
+          git ls-remote https://github.com/sunnypilot/openpilot.git refs/heads/v2025.002.000 refs/tags/v2025.002.000 || true
       - name: Fetch exact public upstream tag without LFS smudge
         shell: bash
         run: |
