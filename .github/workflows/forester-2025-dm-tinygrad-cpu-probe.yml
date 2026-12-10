@@ -119,6 +119,9 @@ jobs:
           artifact_path = root / "forester-2025-dm-cpu-only.pkl"
           onnx_path = Path("integration/2025dm/models/dmonitoring_model.onnx")
           session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+          options = ort.SessionOptions()
+          options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+          unoptimized = ort.InferenceSession(str(onnx_path), sess_options=options, providers=["CPUExecutionProvider"])
           model = load_pickle(artifact_path, out_of_band=True)
           rng = np.random.default_rng(2025)
           cases = [
@@ -128,6 +131,7 @@ jobs:
             ("noise", rng.integers(0, 256, (1, 1382400), dtype=np.uint8), np.array([[-0.04, 0.02, 0.01]], dtype=np.float32)),
           ]
           results = []
+          failures = []
           for label, image, calib in cases:
             inputs = {"input_img": image, "calib": calib}
             expected = session.run(None, inputs)[0].astype(np.float32)
@@ -138,20 +142,36 @@ jobs:
             actual = outputs["outputs"].numpy().astype(np.float32)
             assert actual.shape == expected.shape == (1, 596)
             assert np.isfinite(actual).all() and np.isfinite(expected).all()
+            reference_unoptimized = unoptimized.run(None, inputs)[0].astype(np.float32)
             delta = np.abs(actual - expected)
+            bad = np.flatnonzero(~np.isclose(actual, expected, atol=0.01, rtol=0.001))
+            flat_actual, flat_expected = actual.ravel(), expected.ravel()
+            worst = np.argsort(delta.ravel())[-10:][::-1]
             results.append({"case": label, "max_abs_error": float(delta.max()),
-                            "mean_abs_error": float(delta.mean())})
+                            "mean_abs_error": float(delta.mean()),
+                            "mismatch_count": int(bad.size),
+                            "onnx_optimized_vs_unoptimized_max_abs_error": float(np.abs(expected - reference_unoptimized).max()),
+                            "compiled_vs_unoptimized_max_abs_error": float(np.abs(actual - reference_unoptimized).max()),
+                            "worst_outputs": [{"index": int(i), "actual": float(flat_actual[i]),
+                                               "expected": float(flat_expected[i])} for i in worst]})
             print(results[-1], flush=True)
-            np.testing.assert_allclose(actual, expected, atol=0.01, rtol=0.001, err_msg=label)
+            if bad.size:
+              failures.append(label)
           report = {"source_sha256": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
                     "backend": "CPU", "synthetic_inputs_only": True,
                     "qcom_validated": False, "live_camera_validated": False,
-                    "atol": 0.01, "rtol": 0.001, "cases": results}
+                    "compiled_output_specs": model["output_specs"],
+                    "onnx_output_type": session.get_outputs()[0].type,
+                    "atol": 0.01, "rtol": 0.001, "cases": results,
+                    "parity_passed": not failures, "failed_cases": failures}
           Path("FORESTER-2025-DM-CPU-PARITY.json").write_text(json.dumps(report, indent=2) + "\n")
+          if failures:
+            raise SystemExit("CPU parity gate FAILED: " + ", ".join(failures))
           print("PASS: compiled CPU predictions match independent ONNX Runtime reference.")
           PY
 
       - name: Archive CPU numerical comparison
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Forester-2025-DM-CPU-Parity
