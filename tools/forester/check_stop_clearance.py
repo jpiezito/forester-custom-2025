@@ -7,6 +7,7 @@ Close_Distance is capped at 5 m; actual bumper clearance needs independent verif
 """
 import argparse
 import math
+from collections import deque
 
 MIN_STOP_CLEARANCE_M = 4.5
 
@@ -18,7 +19,7 @@ def classify(gaps, minimum=MIN_STOP_CLEARANCE_M):
   return int(observed < minimum), observed
 
 
-def hold_samples(events, start=0.0, end=60.0):
+def clearance_samples(events, start=0.0, end=60.0):
   origin = None
   speed = standstill = hold = None
   car_time = hold_time = None
@@ -49,8 +50,28 @@ def hold_samples(events, start=0.0, end=60.0):
         if (car_time is None or hold_time is None or
             not 0 <= now - car_time <= 0.2 or not 0 <= now - hold_time <= 0.2):
           continue
-        if standstill and speed is not None and abs(speed) < 0.1 and hold and d[4] & 1:
-          yield t, d[5] * 0.019607
+        if speed is not None and d[4] & 1:
+          yield t, d[5] * 0.019607, speed, bool(standstill and abs(speed) < 0.1 and hold)
+
+
+def evaluate_stops(samples, minimum=MIN_STOP_CLEARANCE_M):
+  """Assess a stop and its preceding five seconds; never issue vehicle commands."""
+  history = deque()
+  stops = []
+  previous_hold = False
+  for t, gap, speed, hold in samples:
+    history.append((t, gap, speed))
+    while history and history[0][0] < t - 5.0:
+      history.popleft()
+    if hold and not previous_hold:
+      approach = [(ts, g, v) for ts, g, v in history if 0.1 < v <= 1.34112]
+      violations = [(ts, g, v) for ts, g, v in approach if g < minimum]
+      stops.append({"hold_time": t, "hold_gap": gap,
+                    "approach_min_gap": min((g for _, g, _ in approach), default=None),
+                    "creep_samples": len(violations),
+                    "passed": gap >= minimum and not violations})
+    previous_hold = hold
+  return stops
 
 
 def main():
@@ -65,16 +86,14 @@ def main():
   if not 0 <= args.start < args.end:
     parser.error("invalid time window")
   from openpilot.tools.lib.logreader import LogReader
-  samples = list(hold_samples(LogReader(args.rlog), args.start, args.end))
-  code, observed = classify([gap for _, gap in samples], args.minimum)
-  if observed is None:
-    print("INCONCLUSIVE: no fresh factory hold samples with a tracked lead")
-  else:
-    t, _ = min(samples, key=lambda sample: sample[1])
-    print(f"{'FAIL' if code else 'PASS'}: minimum indicated hold clearance "
-          f"{observed:.2f} m at segment +{t:.2f}s; "
-          f"requirement {args.minimum:.2f} m; {len(samples)} samples")
-  return code
+  samples = list(clearance_samples(LogReader(args.rlog), args.start, args.end))
+  stops = evaluate_stops(samples, args.minimum)
+  if not stops:
+    print("INCONCLUSIVE: no fresh factory hold transitions with a tracked lead")
+    return 2
+  for stop in stops:
+    print(stop)
+  return int(not all(stop["passed"] for stop in stops))
 
 
 if __name__ == "__main__":
