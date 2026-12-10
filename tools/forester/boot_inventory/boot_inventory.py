@@ -34,6 +34,25 @@ def collect(cmdline, version, mountinfo):
             "inactive_os": None, "independent_app_storage_verified": False,
             "slot_switch_enabled": False}
 
+def launcher_inventory(version, root="/data"):
+    """Inspect shared application paths without executing any launcher."""
+    base = Path(root)
+    app = base / "openpilot"
+    env = read_text(app / "launch_env.sh")
+    matches = sorted(set(re.findall(r'AGNOS_VERSION=["\x27]([0-9]+(?:\.[0-9]+)+)["\x27]', env)))
+    required = matches[0] if len(matches) == 1 else None
+    launcher = read_text(app / "launch_chffrplus.sh")
+    link = base / "pythonpath"
+    return {
+        "application_present": app.is_dir(),
+        "required_agnos": required,
+        "version_mismatch": None if not version or not required else version != required,
+        "launcher_contains_agnos_update": bool("AGNOS_VERSION" in launcher and "agnos.py" in launcher),
+        "shared_staging_present": (base / "safe_staging").exists(),
+        "pythonpath_target": str(link.resolve()) if link.is_symlink() else None,
+        "boot_switch_performed": False,
+    }
+
 def screen(report):
     slot = html.escape(report["active_slot"] or "Unknown")
     os_version = html.escape(report["active_os"] or "Unknown")
@@ -57,6 +76,7 @@ def main():
     p.add_argument("--html", action="store_true", help="print a screen preview to stdout")
     args = p.parse_args()
     report = collect(read_text("/proc/cmdline"), read_text("/VERSION"), read_text("/proc/self/mountinfo"))
+    report["launcher"] = launcher_inventory(report["active_os"])
     print(screen(report) if args.html else json.dumps(report, indent=2))
 
 if __name__ == "__main__":
