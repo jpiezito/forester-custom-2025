@@ -1,5 +1,10 @@
 #!/usr/bin/env bash
 
+# Offline source integration only. Do not boot a tree without validated DM.
+printf "%s\n" "Forester 19.9 offline: 2025 DM integration not validated; launch blocked." >&2
+exit 1
+
+
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null && pwd )"
 
 source "$DIR/launch_env.sh"
