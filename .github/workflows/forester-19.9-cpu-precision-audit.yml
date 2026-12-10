@@ -1,0 +1,120 @@
+name: Forester 19.9 CPU precision root-cause audit
+on:
+  push:
+    branches: [forester-19.9-offline-validation]
+    paths: ['.github/workflows/forester-19.9-cpu-precision-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  original-engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          path: rebuild
+      - uses: actions/checkout@v4
+        with:
+          ref: a4aedb4a767ccf438dbc3ea5fa633823e7fb38af
+          persist-credentials: false
+          path: original
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare independent CPU reference
+        run: |
+          python -m pip install 'numpy>=2,<3' 'onnxruntime>=1.20,<2' 'onnx==1.18.0'
+          if ! command -v clang-19 >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends clang-19
+          fi
+      - name: Exercise original inference engine in isolation
+        env:
+          DEV: LLVM
+          CC: clang-19
+          PYTHONPATH: ${{ github.workspace }}/original/tinygrad_repo
+          MODEL: ${{ github.workspace }}/rebuild/integration/2025dm/models/dmonitoring_model.onnx
+        run: |
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          import numpy as np
+          import onnxruntime as ort
+          import tinygrad
+          from extra.onnx import OnnxRunner
+          root = Path(os.environ["GITHUB_WORKSPACE"]) / "original" / "tinygrad_repo"
+          assert Path(tinygrad.__file__).resolve().is_relative_to(root)
+          path = Path(os.environ["MODEL"])
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          assert digest == "50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb"
+          ref = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+          opts = ort.SessionOptions()
+          opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_DISABLE_ALL
+          unoptimized = ort.InferenceSession(str(path), sess_options=opts, providers=["CPUExecutionProvider"])
+          old = OnnxRunner(path)
+          rng = np.random.default_rng(2025)
+          cases = [
+            ("dark", np.zeros((1, 1382400), np.uint8), np.zeros((1,3), np.float32)),
+            ("bright", np.full((1,1382400),255,np.uint8), np.zeros((1,3),np.float32)),
+            ("gradient", (np.arange(1382400,dtype=np.int32)%256).astype(np.uint8).reshape(1,-1), np.array([[.01,-.02,.03]],np.float32)),
+            ("noise", rng.integers(0,256,(1,1382400),dtype=np.uint8), np.array([[-.04,.02,.01]],np.float32)),
+          ]
+          cases.extend([
+            ("gradient_zero_calib", cases[2][1], np.zeros((1,3),np.float32)),
+            ("dark_gradient_calib", cases[0][1], cases[2][2]),
+            ("noise_gradient_calib", cases[3][1], cases[2][2]),
+          ])
+          rows = []
+          print("Reference input/output specs:", [(i.name, i.shape, i.type) for i in ref.get_inputs()], [(o.name, o.shape, o.type) for o in ref.get_outputs()], flush=True)
+          for name, image, calib in cases:
+            inputs = {"input_img": image, "calib": calib}
+            expected = ref.run(None, inputs)[0].astype(np.float32)
+            actual = old(inputs)["outputs"].numpy().astype(np.float32)
+            assert actual.shape == expected.shape == (1,596)
+            assert np.isfinite(actual).all() and np.isfinite(expected).all()
+            diff = np.abs(actual - expected)
+            mismatches = ~np.isclose(actual, expected, atol=.01, rtol=.001)
+            repeat = old(inputs)["outputs"].numpy().astype(np.float32)
+            assert repeat.shape == actual.shape and np.isfinite(repeat).all()
+            row = {"case": name, "max_abs_error": float(diff.max()),
+                   "mean_abs_error": float(diff.mean()), "mismatches": int(mismatches.sum()),
+                   "mismatch_indices": np.flatnonzero(mismatches).tolist(),
+                   "worst_outputs": [{"index": int(i), "original_engine": float(actual.ravel()[i]),
+                                      "independent_reference": float(expected.ravel()[i])}
+                                     for i in np.argsort(diff.ravel())[-10:][::-1]],
+                   "repeat_max_abs_error": float(np.abs(repeat - actual).max()),
+                   "repeat_exact_match": bool(np.array_equal(repeat, actual))}
+            expected_unopt = unoptimized.run(None, inputs)[0].astype(np.float32)
+            rounded = actual.astype(np.float16).astype(np.float32)
+            assert np.isfinite(expected_unopt).all() and np.isfinite(rounded).all()
+            sigmoid = lambda x: 1.0 / (1.0 + np.exp(-np.clip(x, -80, 80)))
+            row["precision_audit"] = {
+              "ort_optimization_max_abs_error": float(np.abs(expected_unopt - expected).max()),
+              "original_vs_unoptimized_max_abs_error": float(np.abs(actual - expected_unopt).max()),
+              "original_vs_unoptimized_mismatches": int((~np.isclose(actual, expected_unopt, atol=.01, rtol=.001)).sum()),
+              "fp16_rounding_max_abs_error": float(np.abs(rounded - actual).max()),
+              "rounded_original_vs_reference_mismatches": int((~np.isclose(rounded, expected, atol=.01, rtol=.001)).sum()),
+              "mismatched_output_details": [{"index": int(i), "actual": float(actual.ravel()[i]), "reference": float(expected.ravel()[i]), "unoptimized_reference": float(expected_unopt.ravel()[i]), "rounded_actual": float(rounded.ravel()[i]), "absolute_error": float(diff.ravel()[i]), "allowed_error": float(.01 + .001 * abs(expected.ravel()[i])), "sigmoid_delta_for_logit_only": float(abs(sigmoid(actual.ravel()[i]) - sigmoid(expected.ravel()[i]))) if i in (21,30,33,74) else None} for i in np.flatnonzero(mismatches)],
+            }
+            print(row, flush=True)
+            rows.append(row)
+          report = {"original_source_commit": "a4aedb4a767ccf438dbc3ea5fa633823e7fb38af",
+                    "model_sha256": digest, "synthetic_cpu_only": True,
+                    "deployable": False, "camera_validated": False, "qcom_validated": False,
+                    "cases": rows, "reference_gate_passed": all(r["mismatches"]==0 for r in rows)}
+          Path("CPU-PRECISION-AUDIT.json").write_text(json.dumps(report,indent=2)+"\n")
+          if not all(r["repeat_exact_match"] for r in rows):
+            raise SystemExit("Original engine produced nonrepeatable synthetic results")
+          if not report["reference_gate_passed"]:
+            raise SystemExit("Original engine differs from independent ONNX CPU reference")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cpu-precision-audit
+          path: CPU-PRECISION-AUDIT.json
+          if-no-files-found: warn
+          retention-days: 30
