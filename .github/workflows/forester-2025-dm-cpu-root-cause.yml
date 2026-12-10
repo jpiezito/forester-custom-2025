@@ -1,0 +1,83 @@
+name: Original 2025 DM - offline CPU numerical discrepancy investigation
+on:
+  push:
+    branches: [forester-2026-agnos19-dm2025-rebuild]
+    paths: ['.github/workflows/forester-2025-dm-cpu-root-cause.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        noopt: [0, 1]
+    env:
+      DEV: CPU
+      CC: clang-19
+      OPENPILOT_HACKS: 1
+      NOOPT: ${{ matrix.noopt }}
+      PYTHONPATH: ${{ github.workspace }}/tinygrad_repo:${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prepare offline reference tools
+        run: |
+          python3 -m pip install --disable-pip-version-check 'numpy>=2,<3' 'onnxruntime>=1.20,<2'
+          if ! command -v clang-19 >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends clang-19
+          fi
+      - name: Compare direct Tinygrad execution to original ONNX CPU reference
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          import numpy as np
+          import onnxruntime as ort
+          from tinygrad.nn.onnx import OnnxRunner
+          path = Path("integration/2025dm/models/dmonitoring_model.onnx")
+          digest = hashlib.sha256(path.read_bytes()).hexdigest()
+          assert digest == "50efe6451a3fb3fa04b6bb0e846544533329bd46ecefe9e657e91214dee2aaeb"
+          reference = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+          runner = OnnxRunner(path)
+          rng = np.random.default_rng(2025)
+          cases = [
+            ("dark", np.zeros((1, 1382400), dtype=np.uint8), np.zeros((1, 3), dtype=np.float32)),
+            ("bright", np.full((1, 1382400), 255, dtype=np.uint8), np.zeros((1, 3), dtype=np.float32)),
+            ("gradient", (np.arange(1382400, dtype=np.int32) % 256).astype(np.uint8).reshape(1, -1), np.array([[0.01, -0.02, 0.03]], dtype=np.float32)),
+            ("noise", rng.integers(0, 256, (1, 1382400), dtype=np.uint8), np.array([[-0.04, 0.02, 0.01]], dtype=np.float32)),
+          ]
+          rows = []
+          for label, image, calib in cases:
+            inputs = {"input_img": image, "calib": calib}
+            expected = reference.run(None, inputs)[0].astype(np.float32)
+            actual = runner(inputs)["outputs"].numpy().astype(np.float32)
+            assert expected.shape == actual.shape == (1, 596)
+            assert np.isfinite(actual).all() and np.isfinite(expected).all()
+            delta = np.abs(actual - expected)
+            mismatch = ~np.isclose(actual, expected, atol=0.01, rtol=0.001)
+            row = {"case": label, "max_abs_error": float(delta.max()),
+                   "mean_abs_error": float(delta.mean()), "mismatches": int(mismatch.sum()),
+                   "first_84_mismatches": int(mismatch.ravel()[:84].sum())}
+            rows.append(row)
+            print(row, flush=True)
+          report = {"source_sha256": digest, "backend": "CPU", "noopt": int(os.environ["NOOPT"]),
+                    "jit": False, "synthetic_only": True, "qcom_validated": False,
+                    "camera_validated": False, "cases": rows,
+                    "parity_passed": all(r["mismatches"] == 0 for r in rows)}
+          Path("CPU-ROOT-CAUSE.json").write_text(json.dumps(report, indent=2) + "\n")
+          if not report["parity_passed"]:
+            raise SystemExit("CPU reference comparison failed; see archived report")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: CPU-root-cause-noopt-${{ matrix.noopt }}
+          path: CPU-ROOT-CAUSE.json
+          if-no-files-found: warn
+          retention-days: 30
