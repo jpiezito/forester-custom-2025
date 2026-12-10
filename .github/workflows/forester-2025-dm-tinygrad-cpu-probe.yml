@@ -28,7 +28,7 @@ jobs:
 
       - name: Install minimal Python CPU compatibility environment
         run: |
-          python3 -m pip install --disable-pip-version-check 'numpy>=2.0,<3'
+          python3 -m pip install --disable-pip-version-check 'numpy>=2.0,<3' 'onnxruntime>=1.20,<2'
 
       - name: Confirm standalone QCOM compile script is syntactically valid
         shell: bash
@@ -95,6 +95,69 @@ jobs:
           print('PASS: modern vendored tinygrad can compile original 2025 DM ONNX on CPU.')
           print('NOTE: CPU JIT is NOT TIZI/QCOM-compatible; no vehicle install, model substitution, or deployment.')
           PY
+
+      - name: Compare compiled original model numerically against ONNX Runtime
+        env:
+          CC: clang-19
+          PYTHONPATH: ${{ github.workspace }}/tinygrad_repo:${{ github.workspace }}
+          DEV: CPU
+          OPENPILOT_HACKS: 1
+          JIT_BATCH_SIZE: 0
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import numpy as np
+          import onnxruntime as ort
+          from tinygrad import Tensor
+          from examples.openpilot.helpers import load_pickle
+          root = Path(os.environ["RUNNER_TEMP"])
+          artifact_path = root / "forester-2025-dm-cpu-only.pkl"
+          onnx_path = Path("integration/2025dm/models/dmonitoring_model.onnx")
+          session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+          model = load_pickle(artifact_path, out_of_band=True)
+          rng = np.random.default_rng(2025)
+          cases = [
+            ("dark", np.zeros((1, 1382400), dtype=np.uint8), np.zeros((1, 3), dtype=np.float32)),
+            ("bright", np.full((1, 1382400), 255, dtype=np.uint8), np.zeros((1, 3), dtype=np.float32)),
+            ("gradient", (np.arange(1382400, dtype=np.int32) % 256).astype(np.uint8).reshape(1, -1), np.array([[0.01, -0.02, 0.03]], dtype=np.float32)),
+            ("noise", rng.integers(0, 256, (1, 1382400), dtype=np.uint8), np.array([[-0.04, 0.02, 0.01]], dtype=np.float32)),
+          ]
+          results = []
+          for label, image, calib in cases:
+            inputs = {"input_img": image, "calib": calib}
+            expected = session.run(None, inputs)[0].astype(np.float32)
+            tensors = {name: Tensor(inputs[name], device=spec[2]).realize() for name, spec in model["input_specs"].items()}
+            outputs = {name: Tensor(np.zeros(shape, dtype=dtype), device=device).realize()
+                       for name, (shape, dtype, device) in model["output_specs"].items()}
+            model["run"](output_buffers=outputs, **tensors)
+            actual = outputs["outputs"].numpy().astype(np.float32)
+            assert actual.shape == expected.shape == (1, 596)
+            assert np.isfinite(actual).all() and np.isfinite(expected).all()
+            delta = np.abs(actual - expected)
+            results.append({"case": label, "max_abs_error": float(delta.max()),
+                            "mean_abs_error": float(delta.mean())})
+            print(results[-1], flush=True)
+            np.testing.assert_allclose(actual, expected, atol=0.01, rtol=0.001, err_msg=label)
+          report = {"source_sha256": hashlib.sha256(onnx_path.read_bytes()).hexdigest(),
+                    "backend": "CPU", "synthetic_inputs_only": True,
+                    "qcom_validated": False, "live_camera_validated": False,
+                    "atol": 0.01, "rtol": 0.001, "cases": results}
+          Path("FORESTER-2025-DM-CPU-PARITY.json").write_text(json.dumps(report, indent=2) + "\n")
+          print("PASS: compiled CPU predictions match independent ONNX Runtime reference.")
+          PY
+
+      - name: Archive CPU numerical comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: Forester-2025-DM-CPU-Parity
+          path: FORESTER-2025-DM-CPU-PARITY.json
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Print target-specific remaining requirement
         if: always()
