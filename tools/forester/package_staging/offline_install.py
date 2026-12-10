@@ -3,7 +3,9 @@
 import argparse
 from pathlib import Path
 import sys
+import tarfile
 from stage_candidate import stage, digest, EXPECTED_SHA256
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from verify_candidate import verify_archive
 
 def main():
@@ -18,7 +20,7 @@ def main():
             raise ValueError("Archive SHA-256 mismatch")
         verify_archive(args.archive)
         result = stage(args.archive, args.destination)
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, tarfile.TarError) as exc:
         print(f"Offline staging failed: {exc}", file=sys.stderr)
         return 1
     print(f"Complete 19.9 candidate extracted to {result}")
