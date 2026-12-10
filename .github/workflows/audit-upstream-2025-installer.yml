@@ -41,6 +41,28 @@ jobs:
           done
           git ls-remote https://github.com/sunnypilot/sunnypilot.git refs/heads/v2025.002.000 refs/tags/v2025.002.000
           git ls-remote https://github.com/sunnypilot/openpilot.git refs/heads/v2025.002.000 refs/tags/v2025.002.000 || true
+      - name: Compare installer downloads using public AGNOS setup user agent
+        shell: bash
+        run: |
+          set -u
+          for url in https://installer.comma.ai/sunnypilot/v2025.002.000 https://install.sunnypilot.ai/v2025.002.000 https://staging.sunnypilot.ai https://release.sunnypilot.ai https://installer.comma.ai/sunnypilot/does-not-exist-audit; do
+            echo "::group::$url"
+            for version in 13.1 19.9; do
+              echo "AGNOSSetup-$version"
+              if curl -LsS --max-time 30 -A "AGNOSSetup-$version" -D "$RUNNER_TEMP/device.headers" "$url" -o "$RUNNER_TEMP/device.bin"; then
+                grep -Ei "^HTTP/|^content-type:|^location:" "$RUNNER_TEMP/device.headers" || true
+                file "$RUNNER_TEMP/device.bin"
+                wc -c "$RUNNER_TEMP/device.bin"
+                sha256sum "$RUNNER_TEMP/device.bin"
+                if file -b "$RUNNER_TEMP/device.bin" | grep -qi text; then
+                  head -c 400 "$RUNNER_TEMP/device.bin"; echo
+                else
+                  strings "$RUNNER_TEMP/device.bin" | grep -Ei 'github.com/(commaai|sunnypilot)/|v2025\.002\.000|release-tizi|staging-tizi|Installing sp/' | cut -c1-250 | head -20 || true
+                fi
+              fi
+            done
+            echo "::endgroup::"
+          done
       - name: Fetch exact public upstream tag without LFS smudge
         shell: bash
         run: |
