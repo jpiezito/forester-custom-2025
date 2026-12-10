@@ -33,7 +33,7 @@ jobs:
           fi
       - name: Exercise original inference engine in isolation
         env:
-          DEV: CPU
+          DEV: LLVM
           CC: clang-19
           PYTHONPATH: ${{ github.workspace }}/original/tinygrad_repo
           MODEL: ${{ github.workspace }}/rebuild/integration/2025dm/models/dmonitoring_model.onnx
